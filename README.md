@@ -36,7 +36,7 @@ all set in `config.yaml`.
 ```bash
 # 1. Environment (pinned versions; the full Windows lock file is environment-lock-win.yml)
 conda env create -f environment.yml
-conda activate raildelay
+conda activate raildelay      # in every new shell, before any step below
 
 # 2. Raw data (~1.4 GB) into data/raw/. Some sources must be saved by hand: the script prints how.
 python data/download_data.py --dry-run
@@ -49,6 +49,10 @@ jupyter nbconvert --to notebook --execute --inplace 02_traffic_proxy.ipynb
 jupyter nbconvert --to notebook --execute --inplace 03_owner_route_miles.ipynb
 jupyter nbconvert --to notebook --execute --inplace 04_heat_delay_model.ipynb
 ```
+
+Activate the environment before every step: calling its Python directly, without `conda activate`,
+leaves the GDAL settings unset, and pyogrio then prints a warning with your local paths into the
+notebook outputs (the numbers are the same).
 
 To keep the raw files somewhere else, copy `config.local.example.yaml` to `config.local.yaml` (git-ignored)
 and set `paths.raw_dir`, or set the environment variable `RAILDELAY_RAW_DIR`.
