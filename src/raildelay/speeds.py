@@ -69,7 +69,11 @@ def county_speed_conventions(f71_path, era_fips: dict, S_o_median: pd.Series, co
     # sets and weight the train-weighted median.
     x["trains"] = num("Total Daylight Thru Trains").fillna(0) + num("Total Nighttime Thru Trains").fillna(0)
     x["rev"] = pd.to_datetime(x["Revision Date"], errors="coerce")
-    x = x.sort_values("rev").drop_duplicates("Crossing ID", keep="last")              # latest revision per crossing
+    # Latest revision per crossing; on a tied date keep the filing that comes first in the file
+    # (the same fixed rule as notebook 02).
+    x["_file_row"] = np.arange(len(x))
+    x = (x.sort_values(["rev", "_file_row"], ascending=[True, False])
+          .drop_duplicates("Crossing ID", keep="last").drop(columns="_file_row"))
     open_ = ~x["Reason Description"].fillna("").str.contains("clos", case=False)
     grade = x["Crossing Position"].fillna("").str.contains("grade", case=False)
 
