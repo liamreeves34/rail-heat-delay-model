@@ -112,7 +112,7 @@ unless a `data/derived/` copy is named.
 | §V-D floor sweep +110% / −33% | 04 cell 6h | printed |
 | §V-D uniform 60 and 79 mph runs (17.5×, 6×, 2.9×) | 04 cell 6j | printed |
 | §V-D 147 incidents, 99 on days ≥ 85°F, 30.6 expected, p < 10⁻³³; r = 0.78 | 04 cells 8a, 8b | `L1_8a_heat_incident_concordance.csv` (copy in `data/derived/`, FRA narrative removed) |
-| §VI county-maximum speed ($111–605M; CSX/UP = 12×; owner-assigned −12 to −24%); $2.4B a year | 04 cell 6h | printed |
+| §VI county-maximum speed ($111–605M; CSX/UP = 12×; owner-assigned −11 to −24%); $2.4B a year | 04 cell 6h | printed |
 
 The paper's equations are tagged `# Eq. (n)` in the code: Eq. (1)–(4) (the rule, `j*`, `g`, `S_r` and
 `S_eff`) in `src/raildelay/model.py`, and Eq. (5)–(6) (per-train delay and `DM_c`, `C_c`) in notebook 04.
