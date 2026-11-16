@@ -1,0 +1,45 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "rail-heat-delay-model"
+type: software
+license: MIT
+authors:
+  - family-names: Reeves
+    given-names: Liam
+    email: liam.reeves01@utrgv.edu
+    affiliation: "The University of Texas Rio Grande Valley"
+  - family-names: Chuprov
+    given-names: Sergei
+    affiliation: "The University of Texas Rio Grande Valley"
+  - family-names: Ali
+    given-names: Gasser
+    affiliation: "The University of Texas Rio Grande Valley"
+  - family-names: Gutierrez
+    given-names: Gabriel
+    affiliation: "The University of Texas Rio Grande Valley"
+  - family-names: Lopez
+    given-names: Koriel
+    affiliation: "The University of Texas Rio Grande Valley"
+  - family-names: Tarawneh
+    given-names: Constantine
+    affiliation: "The University of Texas Rio Grande Valley"
+preferred-citation:
+  type: conference-paper
+  title: "Where the Rules Apply: The Cost of Heat Slow Orders on U.S. Freight Rail"
+  year: 2027
+  notes: "Submitted to IEEE INNOVARail 2027."
+  conference:
+    name: "IEEE INNOVARail 2027"
+  authors:
+    - family-names: Reeves
+      given-names: Liam
+    - family-names: Chuprov
+      given-names: Sergei
+    - family-names: Ali
+      given-names: Gasser
+    - family-names: Gutierrez
+      given-names: Gabriel
+    - family-names: Lopez
+      given-names: Koriel
+    - family-names: Tarawneh
+      given-names: Constantine

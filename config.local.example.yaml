@@ -1,0 +1,10 @@
+# config.local.example.yaml: copy to config.local.yaml (git-ignored) and edit.
+# Anything set here overrides config.yaml. The environment variable RAILDELAY_RAW_DIR,
+# if set, overrides raw_dir again.
+
+paths:
+  raw_dir: /path/to/your/raw-data/      # folder laid out as data/raw/ (see data/README.md)
+
+# Optional: point a single input somewhere else (absolute, or relative to raw_dir).
+# raw_files:
+#   nclimgrid_dir: /path/to/nclimgrid/

@@ -1,0 +1,61 @@
+# config.yaml: inputs for the rail-heat-delay-model notebooks.
+#
+# All paths are RELATIVE to the repository root (the folder that holds this file).
+# Do not put absolute paths here. To point the notebooks at raw data stored somewhere
+# else, copy config.local.example.yaml to config.local.yaml (git-ignored) and override
+# raw_dir there, or set the environment variable RAILDELAY_RAW_DIR.
+# Precedence: RAILDELAY_RAW_DIR  >  config.local.yaml  >  this file.
+
+paths:
+  raw_dir: data/raw/            # raw federal downloads (git-ignored; see data/README.md)
+  derived_dir: data/derived/    # small committed tables (reference copies)
+  outputs_dir: outputs/         # everything the notebooks write (git-ignored)
+  figures_dir: outputs/figures/
+
+# Raw input files, relative to raw_dir (an absolute path in config.local.yaml is also accepted).
+# data/download_data.py fetches them into exactly these locations.
+raw_files:
+  form54_full: Incident-Data/Rail_Equipment_Accident_Incident_Data_(Form_54)_20260615.csv
+  form54_unique: Incident-Data/Rail_Equipment_Accident_Incident_Data_(Form_54)_Subset_-_Unique_Train_Accidents_(Not_at_Grade_Crossings)_20260622.csv
+  cause_codes: Incident-Data/Appendix C - Train Accident Cause Codes.csv
+  fips2020: Incident-Data/fips2020.txt
+  form71: Grade-Crossing-Data/Crossing_Inventory_Data_(Form_71)_-_Current_20260630.csv
+  narn_zip: NARN/NTAD_North_American_Rail_Network_Lines_-536904749999911422.zip
+  county_shapes: Census/cb_2018_us_county_5m.zip
+  nclimgrid_dir: nClimGrid/            # folder of tmax-YYYYMM-cty-scaled.csv files
+  ncei_fips_crosswalk: NCEI/us-state-codes_ncei-to-fips.csv
+
+# Files the notebooks pass to each other (relative to outputs_dir), and committed tables
+# (relative to derived_dir).
+intermediate:
+  incident_processed: Incident-Data-Processed.csv     # written by 01, read by 04 (over 50 MB: never committed)
+  traffic_proxy: county_traffic_proxy.csv             # written by 02, read by 04
+  owner_rebuild: county_owner_route_miles_rebuild.csv # written by 03 (comparison only; not read by 04)
+derived:
+  owner_route_miles: county_owner_route_miles.csv     # read by 04 cell 6g (committed copy; see 03)
+
+# Delay model (notebook 04) -------------------------------------------------------------
+delay:
+  # H_d/H_o, restricted hours per operating day (paper §IV-C). Central 6/24; swept 4/24 and 8/24.
+  H_d_over_H_o:
+    low: 0.16666666666666666      # 4/24
+    central: 0.25                 # 6/24
+    high: 0.3333333333333333      # 8/24
+  F_floor: 10.0                   # speed floor F for reduction rules, mph (paper §IV-C)
+
+sweeps:
+  # §V-D floor sensitivity for CSX's reduction rule, mph (10 = the paper's central value).
+  floor_mph: [5.0, 10.0, 15.0]
+  # §V-D uniform base-speed runs, mph. Notebook 04 cell 6j applies the cell-10 switch
+  # (S_o set to one value in every county) for each speed in this list.
+  uniform_speed_mph: [60.0, 79.0]
+  # Cell 10 switch for a whole-notebook check run. Keep null for the paper results:
+  # cells 6g and 6h assume county-median speeds.
+  uniform_s_o_switch: null
+  # §VI base-speed conventions computed by cell 6h from the Form 71 crossing records.
+  # "median (paper)" is always included as the reference row.
+  base_speed_conventions: ["90th percentile", "maximum (Chinowsky)", "train-weighted median"]
+
+# Cell 3b diagnostic: days per year used to annualize daily freight train-miles.
+train_miles:
+  days_per_year: 365

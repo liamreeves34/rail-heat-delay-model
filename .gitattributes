@@ -1,0 +1,8 @@
+# Keep committed data tables byte-identical to what the notebooks write (no CRLF conversion),
+# so their SHA-256 can be checked against outputs/.
+data/derived/*.csv -text
+data/checksums_paper.csv -text
+
+*.ipynb filter=nbstripout
+*.zpln filter=nbstripout
+*.ipynb diff=ipynb
