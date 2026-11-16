@@ -26,9 +26,10 @@ all set in `config.yaml`.
 > 1. The four trespasser cause codes are also excluded from Fig. 1 and its rank-biserial test (§IV-A).
 >    The "others" count is 176,753 (was 176,786). r = 0.709, the medians and 1.3% do not change.
 > 2. The shared retired-FIPS remap (`fips_remap` in `config.yaml`) is applied to the crossing
->    inventory before grouping by county, so Dade's crossings reach Miami-Dade and Bedford city's reach
->    Bedford County. Table I CSX is 24,961,443 delay-minutes a year (was 24,963,269), and 2,705
->    counties have crossing traffic (was 2,707). Every other Table I entry is unchanged.
+>    inventory before grouping by county, so Dade's crossings reach Miami-Dade, Bedford city's reach
+>    Bedford County and South Boston's reach Halifax County. Table I CSX is 24,961,341 delay-minutes a
+>    year (was 24,963,269), and 2,704 counties have crossing traffic (was 2,707). Every other Table I
+>    entry is unchanged.
 
 ## Quick start
 
