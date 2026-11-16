@@ -146,11 +146,11 @@ reduction never goes below the floor `delay.F_floor` (10 mph); and a rule never 
 
    | Output | MyRule |
    |---|---|
-   | annual delay, central H_d/H_o (cell 5; `L1_regime_summary.csv`) | 7,125,213 delay-minutes a year (4.75M–9.50M over 4/24–8/24) |
+   | annual delay, central H_d/H_o (cell 5; `L1_regime_summary_rules-MyRule.csv`) | 7,125,213 delay-minutes a year (4.75M–9.50M over 4/24–8/24) |
    | counties with delay | 2,131 of 2,573 |
    | dollars (cell 6d) | $133.5M to $385.9M a year (2024 dollars) |
    | Spearman ρ with CSX's county ranking (cell 6) | 0.961 |
-   | per-county delay | column `MyRule` of `L1_county_delay_minutes.csv` |
+   | per-county delay | column `MyRule` of `L1_county_delay_minutes_rules-MyRule.csv` |
 
 3. To price it only on one owner's track, map that owner's NARN reporting mark to it under
    `owner_rules`; for example `NS: {low: MyRule, high: MyRule}` prices Norfolk Southern's track, the
@@ -161,8 +161,11 @@ Other inputs work the same way: `delay.H_d` / `delay.H_o` (restricted hours), `d
 `cost` (cost per train-hour, its dollar year and the deflator), `window` (years read; annual figures
 always use only complete calendar years), and `base_speed.convention` (`median`, the paper's; `maximum`,
 each county's maximum timetable speed; or `uniform` with `uniform_mph`). Cells 6f–6j reproduce
-specific paper analyses and need the four paper rules and the `median` base speed. Every run
-overwrites the tables in `outputs/`, so keep a copy of the paper run if you need it.
+specific paper analyses and need the four paper rules and the `median` base speed. Notebook 04
+writes its tables and Fig. 2 under the paper's file names only when the settings are the paper's. `output_suffix: auto` in `config.yaml` adds a suffix when the base speed is not `median` or
+rules beyond the paper's four are defined (here `_rules-MyRule`). It does not detect other changes,
+such as `delay.H_d` or a paper rule's tiers: set `output_suffix` yourself for those runs (for example
+`"_Hd8"`), or they overwrite the paper's tables.
 
 ## Data
 
@@ -181,6 +184,8 @@ From the paper (§IV-B and §VI):
 - **Zero timetable speeds are kept in the county median speed.** Crossings that report 0 mph (often
   an unfiled field) count in the median; missing values are skipped. Counties whose median is 0 are
   dropped (30 counties, 1,395 route-miles), not imputed.
+- §VI's county-maximum speeds use a different crossing set than the median speeds (they agree in
+  92% of counties).
 - The delay model does not include acceleration time or cascading effects on following trains.
 - Each rule is applied to all main-network track once triggered, as in Chinowsky et al. (2019), so
   the totals are upper bounds where orders target specific track.

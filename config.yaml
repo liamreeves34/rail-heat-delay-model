@@ -137,6 +137,13 @@ base_speed:
   convention: median
   uniform_mph: null
 
+# Output file names (notebook 04). "auto": with the paper's settings, the paper's file names; a
+# non-median base speed or rules beyond the paper's four add a suffix (for example
+# L1_regime_summary_maximum.csv, L1_regime_summary_rules-MyRule.csv), so the paper's tables are not
+# overwritten. Changes to other inputs (H_d, F_floor, cost, a paper rule's tiers) are not detected:
+# set your own suffix, such as "_Hd8", for those runs.
+output_suffix: auto
+
 # Owner assignment (cell 6g, paper §V-C): NARN first-listed owner (reporting mark) -> the rule its
 # share of each county's route-miles takes, for the low and the high owner-assigned total.
 # BNSF's bracket gives the range; UP and CSX have one rule each.
