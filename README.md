@@ -196,6 +196,10 @@ From the paper (§IV-B and §VI):
 - Temperatures are averaged across each county, so large western counties combine mountain and valley
   cells. This understates how often low-lying track reaches 100°F and likely reduces UP's totals
   relative to CSX's.
+- A choice, not an error: the §V-D corroboration test's base rate (30.6 incidents expected on days
+  ≥ 85°F) uses every county-day from January 2016 to July 2026, the same window as the incidents,
+  including the partial year 2026. The annual delay figures use complete years only; using complete
+  years for the base rate as well would give 30.45.
 
 ## License
 
