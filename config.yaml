@@ -43,24 +43,140 @@ fips_remap:
   "12025": "12086"   # Dade -> Miami-Dade County, FL
   "02261": "02063"   # Valdez-Cordova -> Chugach Census Area, AK
 
+# Incident analysis (notebook 01; paper §IV-A, §V-A) ------------------------------------
+incidents:
+  # FRA cause codes missing from Appendix C (paper §IV-A). The four trespasser codes are out of
+  # scope and excluded (42 forms in the full file; 33 records in the unique file behind Fig. 1).
+  trespasser_codes: ["M510", "M509", "M310", "M309"]
+  # The seven retired codes, kept and labelled by their code-family prefix (paper §IV-A).
+  legacy_codes: ["M205", "H216", "H215", "H204", "H203", "E92C", "E642"]
+  # Physically possible incident-scene temperatures, °F (U.S. extremes: -70 °F and 134 °F). Form 54
+  # values outside this range are entry errors and are set to missing, not clipped.
+  temperature_plausible_F: [-70, 134]
+  # Heat-buckling cause code(s): Fig. 1 and the §V-D corroboration (T109 = track buckled / sun kink).
+  heat_cause_codes: ["T109"]
+
+# Crossing inventory filters (notebook 02; paper §III, §IV-B) ---------------------------
+crossings:
+  # Crossing Purpose values kept after the latest-revision and closed-crossing filters
+  # (paper §III: "237,690 open crossings" are open highway crossings).
+  purpose: ["Highway"]
+  # Freight trains/day at one crossing above this are filing errors or unsubtracted transit:
+  # flagged and set to missing (trains/day).
+  freight_ceiling_per_day: 300.0
+  # Counties with fewer crossings than this get no exposure index in the proxy table (crossings).
+  # The delay model (04) does not use this gate.
+  min_crossings_gate: 5
+  # Coordinate spot check of the County Code field (diagnostic only; no result depends on it).
+  spot_check_sample: 5000
+  spot_check_seed: 0
+
 # Delay model (notebook 04) -------------------------------------------------------------
+# Analysis window for the nClimGrid-Daily county temperatures, calendar years (paper §III, §V-B).
+# Every year in [first_year, last_year] is read. Annual figures (Table I and everything priced)
+# use ONLY the complete calendar years inside the window, detected from the data (2016-2025 in
+# the paper: n_yr = 10). A partial last year is used only by the §V-D incident corroboration.
+window:
+  first_year: 2016
+  last_year: 2026
+
+# Heat slow-order rules, R = ((t_1, v_1), ..., (t_m, v_m), k) (paper Eq. (1), §IV-C).
+#   kind: cap  -> v_j is a speed limit, mph
+#   kind: red  -> v_j is a reduction from the county base speed S_o, mph
+#   tiers: [threshold °F, v mph] pairs, thresholds strictly ascending. Tier j is in force when the
+#          day's maximum temperature T >= t_j (Eq. (2)); the highest such tier applies.
+# Source of the four freight rules: Chinowsky et al. (2019) Table 2, after Changnon (2006)
+# (paper refs. [2], [18]). BNSF publishes only the endpoints of its banded rule, so the paper
+# brackets it: lower bound [(85, cap 50), (115, cap 40)], upper bound [(85, cap 40)] (§IV-C).
+# To price a new rule, add an entry (see README, "How to price your own rule"). The key becomes
+# the rule's row/column name in the output tables. Cells 6f, 6g, 6h and 6j are specific to the
+# paper's analysis and need the four keys below.
+rules:
+  UP:
+    name: UP freight
+    kind: cap
+    tiers: [[100, 40]]
+    source: Chinowsky Tbl 2 (Changnon 2006)
+  CSX:
+    name: CSX
+    kind: red
+    tiers: [[85, 20]]
+    source: Chinowsky Tbl 2 (Changnon 2006)
+  BNSF:
+    name: BNSF freight two-tier step
+    kind: cap
+    tiers: [[85, 50], [115, 40]]
+    source: Chinowsky Tbl 2; step reading per table notation + §3.3.1 blanket-order prose
+  BNSF_upper:
+    name: BNSF freight interior upper bound
+    kind: cap
+    tiers: [[85, 40]]
+    source: Tbl 2 endpoints; bounds ANY monotone interior shape from above
+
 delay:
-  # H_d/H_o, restricted hours per operating day (paper §IV-C). Central 6/24; swept 4/24 and 8/24.
-  H_d_over_H_o:
-    low: 0.16666666666666666      # 4/24
-    central: 0.25                 # 6/24
-    high: 0.3333333333333333      # 8/24
-  F_floor: 10.0                   # speed floor F for reduction rules, mph (paper §IV-C)
+  # Restricted hours H_d out of operating hours H_o per day (paper Eq. (6), §IV-C), hours.
+  # H_d = 6 is the 1-7 p.m. heat-order window (VA DRPT 2008, paper ref. [16], via Chinowsky
+  # §3.3.1); H_o = 24 for round-the-clock Class I freight. Table I sweeps H_d = 4 and 8.
+  H_o: 24
+  H_d:
+    low: 4
+    central: 6
+    high: 8
+  # Speed floor F for reduction rules, mph (paper Eq. (4), §IV-C: 10 mph). Keeps S_r > 0 when a
+  # reduction is larger than the base speed.
+  F_floor: 10.0
+
+# County base speed S_o (paper §IV-B), mph.
+#   median  : county median of crossing maximum timetable speeds (the paper; built by notebook 02)
+#   maximum : county maximum timetable speed (Chinowsky's convention, paper §VI), rebuilt from
+#             Form 71 exactly as in cell 6h
+#   uniform : uniform_mph in every county (the paper's §V-D check runs)
+# Keep "median" to reproduce the paper. Cells 6h and 6j need "median": they run the other
+# conventions themselves, as sweeps.
+base_speed:
+  convention: median
+  uniform_mph: null
+
+# Owner assignment (cell 6g, paper §V-C): NARN first-listed owner (reporting mark) -> the rule its
+# share of each county's route-miles takes, for the low and the high owner-assigned total.
+# BNSF's bracket gives the range; UP and CSX have one rule each.
+owner_rules:
+  UP:   {low: UP,   high: UP}
+  BNSF: {low: BNSF, high: BNSF_upper}
+  CSXT: {low: CSX,  high: CSX}
+
+# Dollar cost of delay (paper §V-C; Eq. (6), C_c = C_m x DM_c). Lovett et al. (2015) Table 11
+# freight train delay cost per train-hour: low = bulk, high = intermodal with lading (paper ref. [17]),
+# in dollar_year dollars, converted to report_year dollars with the GDP price deflator
+# (BEA via FRED, series A191RD3A086NBEA, 2017 = 100; paper ref. [19]).
+cost:
+  per_train_hour_low: 834.0        # $ per train-hour, dollar_year dollars
+  per_train_hour_high: 2411.0      # $ per train-hour, dollar_year dollars
+  dollar_year: 2012
+  report_year: 2024
+  gdp_deflator:                    # index value by year
+    2012: 93.185
+    2024: 125.587
+  # Chinowsky et al. (2019) baseline for BNSF's rule applied nationally (paper §VI): $73.03 billion
+  # over 2016-2099 (84 years) discounted at 3%, annualized in cell 6h for comparison.
+  chinowsky_baseline_billion: 73.03
+  chinowsky_years: 84
+  chinowsky_discount_rate: 0.03
+
+# Diagnostics and validation (notebook 04) ----------------------------------------------
+diagnostics:
+  # Mean exceedance days per year are reported at these thresholds, °F (paper §V-B: 85, 100, 115).
+  exceedance_thresholds_F: [85, 95, 100, 115]
+validation:
+  # §V-D corroboration: share of heat-cause incidents on county-days with T_c,d >= hot_day_F, °F.
+  hot_day_F: 85
 
 sweeps:
-  # §V-D floor sensitivity for CSX's reduction rule, mph (10 = the paper's central value).
+  # §V-D floor sensitivity for this rule (cell 6h), mph (10 = the paper's central value).
+  floor_rule: CSX
   floor_mph: [5.0, 10.0, 15.0]
-  # §V-D uniform base-speed runs, mph. Notebook 04 cell 6j applies the cell-10 switch
-  # (S_o set to one value in every county) for each speed in this list.
+  # §V-D uniform base-speed runs, mph (cell 6j: S_o set to one value in every county).
   uniform_speed_mph: [60.0, 79.0]
-  # Cell 10 switch for a whole-notebook check run. Keep null for the paper results:
-  # cells 6g and 6h assume county-median speeds.
-  uniform_s_o_switch: null
   # §VI base-speed conventions computed by cell 6h from the Form 71 crossing records.
   # "median (paper)" is always included as the reference row.
   base_speed_conventions: ["90th percentile", "maximum (Chinowsky)", "train-weighted median"]

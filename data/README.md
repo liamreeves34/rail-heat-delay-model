@@ -36,7 +36,7 @@ Paths are relative to `data/raw/` and match `raw_files` in `config.yaml`.
 | NCEI state number → Census state FIPS crosswalk | `NCEI/us-state-codes_ncei-to-fips.csv` | **committed** as `data/derived/us-state-codes_ncei-to-fips.csv`; `download_data.py` copies it into `data/raw/`. Built by the authors from NOAA NCEI's state numbering for nClimGrid (CONUS states 01 Alabama … 48 Wyoming) and Census state FIPS codes; no stable public URL exists | Aug 2026 | 1 KB | 04 |
 | Census 2018 cartographic boundary file, counties, 1:5M | `Census/cb_2018_us_county_5m.zip` | [Census GENZ2018](https://www2.census.gov/geo/tiger/GENZ2018/shp/cb_2018_us_county_5m.zip) | 2018 vintage | 2.8 MB | 02 (spot check), 04 (Fig. 2) |
 
-Constants (no file; set in notebook 04): GDP price deflator (BEA via FRED, series A191RD3A086NBEA:
+Constants (no file; set in `config.yaml` under `cost`, read by notebook 04): GDP price deflator (BEA via FRED, series A191RD3A086NBEA:
 2012 = 93.185, 2024 = 125.587); freight train delay cost of $834 and $2,411 per train-hour in 2012 dollars
 (Lovett et al. 2015, Table 11; paper ref. [17]); Chinowsky et al. baseline of $73.03B (paper ref. [2]).
 
