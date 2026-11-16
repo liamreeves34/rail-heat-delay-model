@@ -34,6 +34,15 @@ intermediate:
 derived:
   owner_route_miles: county_owner_route_miles.csv     # read by 04 cell 6g (committed copy; see 03)
 
+# Retired county FIPS -> current code (stage 2C). One shared remap: the same four counties that
+# notebook 01 cell "missing_codes" remaps by name in the incident data. Applied to the Form 71
+# county code in notebook 02 (before grouping by county) and wherever notebook 04 keys on FIPS.
+fips_remap:
+  "51515": "51019"   # Bedford city -> Bedford County, VA
+  "51560": "51005"   # Clifton Forge -> Alleghany County, VA
+  "12025": "12086"   # Dade -> Miami-Dade County, FL
+  "02261": "02063"   # Valdez-Cordova -> Chugach Census Area, AK
+
 # Delay model (notebook 04) -------------------------------------------------------------
 delay:
   # H_d/H_o, restricted hours per operating day (paper §IV-C). Central 6/24; swept 4/24 and 8/24.
