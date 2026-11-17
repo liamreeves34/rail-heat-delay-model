@@ -48,6 +48,10 @@ jupyter nbconvert --to notebook --execute --inplace 01_incident_analysis.ipynb
 jupyter nbconvert --to notebook --execute --inplace 02_traffic_proxy.ipynb
 jupyter nbconvert --to notebook --execute --inplace 03_owner_route_miles.ipynb
 jupyter nbconvert --to notebook --execute --inplace 04_heat_delay_model.ipynb
+
+# 4. Check every paper number at its printed precision (from the repository root)
+cd ..
+pytest tests/ -v
 ```
 
 Activate the environment before every step: calling its Python directly, without `conda activate`,
