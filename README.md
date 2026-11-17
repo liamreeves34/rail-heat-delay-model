@@ -181,6 +181,44 @@ such as `delay.H_d` or a paper rule's tiers: set `output_suffix` yourself for th
 All inputs are public U.S. federal data. Sources, exact files, versions, sizes, terms and which
 notebook reads each one are in [`data/README.md`](data/README.md).
 
+## Data versions and reproducibility
+
+**Exact reproduction needs the paper's copies of the data.** `data/checksums_paper.csv` lists the
+SHA-256 and size of every raw file the paper used, and the files themselves are archived on Zenodo
+[link to be added]. With those copies, every paper number reproduces at its printed precision and
+`pytest tests/` passes (125 tests).
+
+**Fresh downloads drift.** The FRA updates Form 71 (crossing inventory) and Form 54 (accident
+reports) continuously, and NOAA revises the latest nClimGrid months. `download_data.py` saves fresh
+files under their download date and records in `data/raw/MANIFEST.csv` whether each one matches the
+paper's copy. The notebooks run on fresh data, but the numbers move. Table I moves mainly because
+of Form 71. The test suite then fails on the moved values by design: it checks the paper's numbers.
+
+Fresh download of 2026-11-17 compared with the paper's data (NARN and FRA Appendix C reused, since
+they are manual downloads):
+
+| Paper item | Paper's data | Fresh download |
+|---|---|---|
+| §III Form 54 forms / unique accidents | 224,514 / 182,197 | 225,558 / 182,986 |
+| §III open highway crossings (Form 71) | 237,690 | 237,571 |
+| §IV-A trespasser forms removed | 42 | 46 |
+| Fig. 1: T109 / other causes; rank-biserial r | 2,242 / 176,753; 0.709 | 2,250 / 177,512; 0.707 |
+| §V-B counties with crossing traffic | 2,704 | 2,705 |
+| §V-B analysis universe | 2,573 counties, 130,380 route-miles | unchanged |
+| Freight train-miles a year | 338.4M | 339.4M |
+| Table I, CSX (delay-minutes a year, central) | 24,961,341 | 24,999,603 |
+| Table I, UP | 295,366 | 296,648 |
+| Table I, BNSF lower / upper | 1,879,116 / 4,933,709 | 1,849,526 / 4,878,068 |
+| Table I, counties with delay: UP / CSX / BNSF / BNSF upper | 532 / 2,144 / 534 / 875 | 531 / 2,148 / 533 / 875 |
+| §V-C CSX/UP ratio | 85 (84.51) | 84 (84.27) |
+| §V-C owner-assigned delay; cost | 3.5–4.5M; $65–244M | 3.4–4.4M; $64–241M |
+| §V-D T109 incidents; on days ≥ 85°F; expected; p | 147; 99; 30.6; 7.5e-34 | 157 (155 matched); 105; 32.4; 5.0e-36 |
+| §VI owner-assigned change under county-maximum speeds | −24% / −11% | −23% / −11% (−10.6%) |
+| §III NARN main network; temperature exceedance; ρ = 0.637 | — | unchanged |
+
+In that download, two T109 incidents of August 2026 had no temperature to match: nClimGrid in
+`download_data.py` ends in July 2026, the last month the paper used.
+
 ## Known limitations
 
 From the paper (§IV-B and §VI):
