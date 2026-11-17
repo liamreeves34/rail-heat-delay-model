@@ -11,6 +11,11 @@ Precedence for the raw-data folder (``paths.raw_dir``):
 merged key by key), for example a single entry of ``raw_files`` when one input is
 stored outside ``raw_dir``. Relative paths are resolved against the repository root
 (``paths``) or against ``raw_dir`` (``raw_files``); absolute paths are used as given.
+
+File names of the raw inputs (``raw_files``), lowest to highest precedence:
+``config.yaml`` (the copies the paper used); ``<raw_dir>/raw_files.yaml``, which
+``data/download_data.py`` writes when it saves fresh downloads under their download
+date; ``config.local.yaml``.
 """
 from __future__ import annotations
 
@@ -23,6 +28,7 @@ import yaml
 ENV_RAW_DIR = "RAILDELAY_RAW_DIR"
 CONFIG_NAME = "config.yaml"
 LOCAL_NAME = "config.local.yaml"
+RAW_FILES_NAME = "raw_files.yaml"     # in raw_dir, written by data/download_data.py
 
 
 def find_repo_root(start: str | Path | None = None) -> Path:
@@ -59,7 +65,8 @@ def load_config(root: str | Path | None = None) -> dict:
     - ``raw``: each ``raw_files`` entry resolved against ``paths.raw_dir``;
     - ``out``: each ``intermediate`` entry resolved against ``paths.outputs_dir``;
     - ``derived_files``: each ``derived`` entry resolved against ``paths.derived_dir``;
-    - ``raw_dir_source``: which of the three sources set raw_dir.
+    - ``raw_dir_source``: which of the three sources set raw_dir;
+    - ``raw_files_source``: whether ``<raw_dir>/raw_files.yaml`` renamed any input.
 
     The output and figure folders are created if missing. Raw files are not checked
     here; each notebook asserts that the files it reads exist.
@@ -69,6 +76,7 @@ def load_config(root: str | Path | None = None) -> dict:
         cfg = yaml.safe_load(f) or {}
     src = CONFIG_NAME
     local = root / LOCAL_NAME
+    over = {}
     if local.is_file():
         with open(local, encoding="utf-8") as f:
             over = yaml.safe_load(f) or {}
@@ -84,6 +92,15 @@ def load_config(root: str | Path | None = None) -> dict:
     cfg["raw_dir_source"] = src
     cfg["paths"] = {k: _resolve(v, root) for k, v in cfg["paths"].items()}
     raw_dir = cfg["paths"]["raw_dir"]
+    # A raw folder filled by data/download_data.py names its fresh files by download date;
+    # config.local.yaml still wins over it.
+    rf = raw_dir / RAW_FILES_NAME
+    cfg["raw_files_source"] = CONFIG_NAME
+    if rf.is_file():
+        with open(rf, encoding="utf-8") as f:
+            listed = (yaml.safe_load(f) or {}).get("raw_files") or {}
+        cfg["raw_files"] = {**(cfg.get("raw_files") or {}), **listed, **(over.get("raw_files") or {})}
+        cfg["raw_files_source"] = f"{RAW_FILES_NAME} in raw_dir"
     cfg["raw"] = {k: _resolve(v, raw_dir) for k, v in (cfg.get("raw_files") or {}).items()}
     cfg["out"] = {k: _resolve(v, cfg["paths"]["outputs_dir"]) for k, v in (cfg.get("intermediate") or {}).items()}
     cfg["derived_files"] = {k: _resolve(v, cfg["paths"]["derived_dir"]) for k, v in (cfg.get("derived") or {}).items()}

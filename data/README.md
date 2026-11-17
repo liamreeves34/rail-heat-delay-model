@@ -15,10 +15,23 @@ To keep the raw files elsewhere, copy `config.local.example.yaml` to `config.loc
 ## Reproducing the paper exactly
 
 Form 54, Form 71 and NARN are living datasets that their publishers update. A fresh download will
-usually differ from the copy the paper used, and the paper's numbers will then move slightly.
-`data/checksums_paper.csv` lists the SHA-256 and size of every raw file the paper used;
-`download_data.py` compares each file against it and records the result in `MANIFEST.csv`
-(`matches_paper_copy`).
+usually differ from the copy the paper used, and the paper's numbers will then move slightly (see
+"Data versions and reproducibility" in the main README). `data/checksums_paper.csv` lists the
+SHA-256 and size of every raw file the paper used.
+
+What `download_data.py` records:
+- **File names.** Fresh downloads of the dated datasets (Form 54 full and unique, Form 71) are saved
+  under their download date, for example `Crossing_Inventory_Data_(Form_71)_-_Current_20261117.csv`,
+  never under the name of the paper's copy. The script lists those names in `data/raw/raw_files.yaml`,
+  which the notebooks read automatically (`config.local.yaml` entries still take precedence).
+  Existing files are kept unless you pass `--force`.
+- **`MANIFEST.csv`**, one row per file: SHA-256, size, `status` (`downloaded`, `copied` or `present`,
+  i.e. already there or placed by hand), `downloaded_utc` (only for files this script downloaded),
+  source, and `matches_paper_copy` (`True` when the SHA-256 equals one in `checksums_paper.csv`).
+
+Checks tied to the paper's data (for example the 33 trespasser-coded records in the unique Form 54
+file, notebook 01) are asserted only when the input is the paper's copy; on other data the count is
+printed instead.
 
 ## Raw inputs
 

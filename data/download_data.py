@@ -7,8 +7,17 @@ Usage (from the repository root):
     python data/download_data.py --force      # re-download files that already exist
 
 Every file present after the run (downloaded now or already there) is hashed and recorded
-in <raw_dir>/MANIFEST.csv with its SHA-256, size, source URL and the UTC date it was
-downloaded. Each hash is compared with the copy the paper used (data/checksums_paper.csv).
+in <raw_dir>/MANIFEST.csv with its SHA-256, size, source URL, how it got there (downloaded,
+copied, or already present) and, for downloads, the UTC download date. matches_paper_copy
+is True when the file's SHA-256 equals one of the copies the paper used
+(data/checksums_paper.csv), False otherwise.
+
+Fresh downloads of the dated, living datasets (Form 54 full and unique, Form 71) are saved
+under their download date, e.g. Crossing_Inventory_Data_(Form_71)_-_Current_20261117.csv,
+never under the name of the paper's copy. The script records those names in
+<raw_dir>/raw_files.yaml, which the notebooks read through src/raildelay/config.py, so no
+config change is needed. Files that already exist (the paper's copies, or an earlier
+download) are kept unless --force is given.
 
 Some sources cannot be fetched automatically; for those the script prints exact manual
 instructions. The NCEI state crosswalk has no stable URL and is copied from data/derived/. It never fails silently: the exit code is non-zero if any file is missing
@@ -25,6 +34,7 @@ import argparse
 import csv
 import datetime as dt
 import hashlib
+import re
 import shutil
 import sys
 import urllib.request
@@ -39,6 +49,15 @@ NCLIMGRID = "https://www.ncei.noaa.gov/data/nclimgrid-daily/access/averages/{y}/
 # nClimGrid-Daily months the paper used (Jan 2016 - Jul 2026; notebook 04 uses complete years only).
 NCLIMGRID_FIRST, NCLIMGRID_LAST = (2016, 1), (2026, 7)
 USER_AGENT = "rail-heat-delay-model data downloader (research code)"
+# Living datasets whose file names carry a date: fresh copies get the download date.
+DATED = ("form54_full", "form54_unique", "form71")
+RAW_FILES_NAME = "raw_files.yaml"
+
+
+def dated_name(path: Path, day: str) -> Path:
+    """The paper's dated file name with its date replaced by `day` (YYYYMMDD)."""
+    stem = re.sub(r"_\d{8}$", "", path.stem)
+    return path.with_name(f"{stem}_{day}{path.suffix}")
 
 # key in config.yaml raw_files -> how to get it
 SOURCES = {
@@ -124,11 +143,11 @@ def main() -> int:
 
     cfg = load_config(ROOT)
     raw_dir = cfg["paths"]["raw_dir"]
-    paper = {}
     with open(ROOT / "data" / "checksums_paper.csv", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            paper[row["file"]] = row["sha256"]
-    print(f"raw_dir: {raw_dir}  (set by {cfg['raw_dir_source']})")
+        paper_hashes = {row["sha256"] for row in csv.DictReader(f)}
+    now = dt.datetime.now(dt.timezone.utc)
+    today, stamp = now.strftime("%Y-%m-%d"), now.strftime("%Y%m%d")
+    print(f"raw_dir: {raw_dir}  (set by {cfg['raw_dir_source']}; file names from {cfg['raw_files_source']})")
 
     # (key, destination, url) for every file wanted
     wanted = []
@@ -136,13 +155,15 @@ def main() -> int:
         if args.only and key not in args.only:
             continue
         dest = cfg["raw"][key]
+        if key in DATED and (args.force or not dest.exists()):
+            dest = dated_name(dest, stamp)           # a fresh copy is named by its download date
         if src["how"] == "nclimgrid":
             wanted += [(key, dest / f"tmax-{y}{m:02d}-cty-scaled.csv", src["url"].format(y=y, m=m))
                        for y, m in nclimgrid_months()]
         else:
             wanted.append((key, dest, src.get("url")))
 
-    failed, manual = [], []
+    failed, manual, how = [], [], {}
     for key, dest, url in wanted:
         src = SOURCES[key]
         if dest.exists() and not args.force:
@@ -157,6 +178,7 @@ def main() -> int:
                 try:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(ROOT / src["committed"], dest)
+                    how[dest] = "copied"
                 except OSError as e:
                     print(f"[FAILED] {dest.name}: {e}")
                     failed.append((key, dest, src["committed"]))
@@ -166,6 +188,7 @@ def main() -> int:
             continue
         try:
             fetch(url, dest)
+            how[dest] = "downloaded"
         except Exception as e:  # report and carry on; the summary fails loudly
             print(f"[FAILED] {dest.name}: {type(e).__name__}: {e}")
             failed.append((key, dest, url))
@@ -190,8 +213,7 @@ def main() -> int:
     if manifest.exists():
         with open(manifest, encoding="utf-8") as f:
             old = {r["file"]: r for r in csv.DictReader(f)}
-    today = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    missing, differs = [], []
+    missing, differs, renamed, seen = [], [], {}, set()
     for key, dest, url in wanted:
         if not dest.exists():
             missing.append(dest)
@@ -202,20 +224,44 @@ def main() -> int:
             rel = dest.name
         h = sha256(dest)
         prev = old.get(rel, {})
-        downloaded = prev.get("downloaded_utc") if prev.get("sha256") == h else today
-        match = paper.get(rel)
-        if match is not None and match != h:
+        if dest in how:                                   # fetched or copied in this run
+            status, downloaded = how[dest], today if how[dest] == "downloaded" else ""
+        elif prev.get("sha256") == h:                     # unchanged since an earlier run
+            status, downloaded = prev.get("status") or "present", prev.get("downloaded_utc", "")
+        else:                                             # placed by hand or through config.local.yaml
+            status, downloaded = "present", ""
+        match = h in paper_hashes
+        if not match:
             differs.append(rel)
-        old[rel] = {"file": rel, "sha256": h, "bytes": dest.stat().st_size,
-                    "downloaded_utc": downloaded or today, "source": url or SOURCES[key].get("committed") or SOURCES[key]["page"],
-                    "matches_paper_copy": "unknown" if match is None else str(match == h)}
+        if key in DATED and dest != cfg["raw"][key] and dest.is_relative_to(raw_dir):
+            renamed[key] = rel
+        seen.add(rel)
+        old[rel] = {"file": rel, "sha256": h, "bytes": dest.stat().st_size, "status": status,
+                    "downloaded_utc": downloaded,
+                    "source": url or SOURCES[key].get("committed") or SOURCES[key]["page"],
+                    "matches_paper_copy": str(match)}
+    # rows of earlier runs whose file is gone (renamed or deleted) are dropped
+    old = {k: v for k, v in old.items() if k in seen or (raw_dir / k).exists()}
     raw_dir.mkdir(parents=True, exist_ok=True)
     with open(manifest, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["file", "sha256", "bytes", "downloaded_utc", "source", "matches_paper_copy"],
-                           lineterminator="\n")
+        w = csv.DictWriter(f, fieldnames=["file", "sha256", "bytes", "status", "downloaded_utc", "source",
+                                          "matches_paper_copy"], lineterminator="\n", extrasaction="ignore")
         w.writeheader()
         w.writerows(sorted(old.values(), key=lambda r: r["file"]))
     print(f"\nwrote {manifest} ({len(old)} files)")
+    if renamed:   # tell the notebooks the download-dated names (src/raildelay/config.py reads this file)
+        import yaml
+        rf = raw_dir / RAW_FILES_NAME
+        listed = {}
+        if rf.exists():
+            with open(rf, encoding="utf-8") as f:
+                listed = (yaml.safe_load(f) or {}).get("raw_files") or {}
+        listed.update(renamed)
+        with open(rf, "w", encoding="utf-8", newline="") as f:
+            f.write("# Written by data/download_data.py: raw inputs saved under their download date.\n"
+                    "# src/raildelay/config.py reads it; config.local.yaml entries still take precedence.\n")
+            yaml.safe_dump({"raw_files": dict(sorted(listed.items()))}, f, sort_keys=False, allow_unicode=True)
+        print(f"wrote {rf} ({', '.join(f'{k} -> {Path(v).name}' for k, v in sorted(renamed.items()))})")
     if differs:
         print(f"!! {len(differs)} file(s) differ from the copy the paper used; results may not match the paper:")
         for r in differs[:20]:
