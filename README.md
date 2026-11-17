@@ -253,7 +253,8 @@ From the paper (§IV-B and §VI):
 ## License
 
 Code: MIT, "Copyright (c) 2026 The authors" (see `LICENSE`; the holder line is pending confirmation).
-Data: U.S. federal public data under its sources' terms (see `data/README.md`).
+Raw data: U.S. federal public data under its sources' terms (see `data/README.md`).
+The NCEI crosswalk and the tables in `data/derived/`: CC BY 4.0 (pending confirmation).
 
 ## AI assistance
 
