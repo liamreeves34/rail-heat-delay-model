@@ -54,6 +54,9 @@ cd ..
 pytest tests/ -v
 ```
 
+If you will commit changes, run `nbstripout --install` once in your clone, so that notebook outputs
+are stripped before they are committed (the `.gitattributes` filter needs it).
+
 Activate the environment before every step: calling its Python directly, without `conda activate`,
 leaves the GDAL settings unset, and pyogrio then prints a warning with your local paths into the
 notebook outputs (the numbers are the same).
