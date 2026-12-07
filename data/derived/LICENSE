@@ -1,0 +1,12 @@
+The tables in this folder, including the NCEI state number to Census state FIPS crosswalk
+(us-state-codes_ncei-to-fips.csv), are licensed under the Creative Commons Attribution 4.0
+International License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Copyright (c) 2026 The authors (see CITATION.cff).
+
+Attribution: cite L. Reeves, S. Chuprov, G. Ali, G. Gutierrez, K. Lopez, and C. Tarawneh, "Where the
+Rules Apply: The Cost of Heat Slow Orders on U.S. Freight Rail," submitted to IEEE INNOVARail 2027,
+and https://github.com/liamreeves34/rail-heat-delay-model.
+
+The tables are derived from U.S. federal public data (FRA, BTS, NOAA NCEI, Census Bureau); see
+data/README.md for the sources. The code in this repository is licensed separately under MIT (LICENSE).

@@ -1,8 +1,9 @@
 """Every number, figure and table of the paper, checked at the precision the paper prints it.
 
 Paper: "Where the Rules Apply: The Cost of Heat Slow Orders on U.S. Freight Rail".
-One test per paper item; the test name starts with the item's inventory id and the docstring
-gives the paper location. Run from the repository root, after notebooks 01-04 have run:
+128 tests: one per paper item (123 items), plus five supporting values the paper does not print
+(X4, X5, X6, X8, X9). Each test name starts with the item's inventory id, and the docstring gives
+the paper location. Run from the repository root, after notebooks 01-04 have run:
 
     pytest tests/ -v
 
@@ -16,9 +17,9 @@ Where the numbers come from, in order of preference:
    for in outputs/executed/ first, then in notebooks/ (after `jupyter nbconvert --execute
    --inplace`). These tests say "printed output" in their comment.
 
-No test reads raw data. Values that moved through the author's approved corrections are tested
-at their current values (README, "Two approved corrections"; for example Fig. 1's "others"
-count 176,753 and Table I's CSX total 24,961,341).
+Only the §IV-B check reads a raw file: the small BTS Table 4-17 spreadsheet
+(raw_files.bts_table_4_17), whose yearly values it averages. No other test reads raw data. The expected values are the ones printed in the paper (for example
+Fig. 1's "others" count 176,753 and Table I's CSX total 24,961,341).
 """
 from __future__ import annotations
 
@@ -83,8 +84,10 @@ def printed_text(nb_key: str) -> str:
                         chunks.append("".join(o["text"]))
                     elif "data" in o and "text/plain" in o["data"]:
                         chunks.append("".join(o["data"]["text/plain"]))
+
             if chunks:
                 return "\n".join(chunks)
+
     raise AssertionError(f"no executed copy of notebook {nb_key} with outputs in outputs/executed/ or notebooks/")
 
 
@@ -149,8 +152,10 @@ def fig1_stats() -> dict:
     """01 cell 28: T109 vs all other causes, Mann-Whitney U and r = 2U/(n1 n2) - 1."""
     f = fig1_frame()
     f = f[f["Temperature"].notna()]
+
     is_t109 = f["Primary Accident Cause Code"].isin(CFG["incidents"]["heat_cause_codes"])
     grp, other = f.loc[is_t109, "Temperature"], f.loc[~is_t109, "Temperature"]
+
     u, p = stats.mannwhitneyu(grp, other, alternative="two-sided")
     return dict(n_t109=len(grp), n_other=len(other), med_t109=grp.median(), med_other=other.median(),
                 r=2 * u / (len(grp) * len(other)) - 1, p=p, share=len(grp) / (len(grp) + len(other)))
@@ -176,6 +181,7 @@ def owner() -> dict:
     own = pd.read_csv(CFG["derived_files"]["owner_route_miles"], dtype={"FIPS Code": str})
     remap = {str(k): str(v) for k, v in CFG["fips_remap"].items()}
     own["fips"] = own["FIPS Code"].str.zfill(5).replace(remap)
+
     cc = core()
     share = (own.pivot_table(index="fips", columns="owner", values="share", aggfunc="sum", fill_value=0.0)
                 .reindex(cc.index, fill_value=0.0))
@@ -192,6 +198,7 @@ def owner() -> dict:
     terr = pd.DataFrame({o: {k: (share[o] * D[k]).sum() for k in RULES} for o in rules}).T
     others = share.drop(columns=list(rules)).mul(cc["L_c"], axis=0).sum().sort_values(ascending=False)
     own_tot = own.groupby("fips")["miles"].sum().reindex(cc.index)
+
     return dict(lo=lo, hi=hi, one=one, terr=terr, others=others, share=share,
                 cov_rm=(cov * cc["L_c"]).sum() / cc["L_c"].sum(), cov_tm=(cov * tm).sum() / tm.sum(),
                 miles_gap=((own_tot - cc["L_c"]).abs() / cc["L_c"]).max())
@@ -204,8 +211,8 @@ def cell5(rule: str) -> tuple[int, int]:
     return int(num(m.group(1))), int(num(m.group(2)))
 
 
-def table_row(nb_key: str, header_pat: str, row_label: str) -> dict:
-    """A row of a printed pandas table: {column: value}, found after the line matching header_pat."""
+def table_row(nb_key: str, header_pat: str, row_label: str) -> list:
+    """A row of a printed pandas table: its numbers as text, in column order, found after the line matching header_pat."""
     lines = printed_text(nb_key).splitlines()
     i = next(i for i, l in enumerate(lines) if re.search(header_pat, l))
     for l in lines[i:]:
@@ -245,12 +252,12 @@ def test_A2_county_days_2016_2025():
 
 
 def test_A3_buckling_share():
-    """Abstract, §V-A, §VII: buckling incidents are 1.3% of FRA incidents (Fig. 1 frame)."""
+    """Abstract, §V-A: buckling incidents are 1.3% of FRA incidents since 1975 (Fig. 1 frame)."""
     assert_printed(fig1_stats()["share"] * 100, "1.3", "T109 share, %")
 
 
 def test_A4_csx_up_fold_range():
-    """Abstract, §VI, §VII: CSX's and UP's rules differ 6- to 85-fold. 85: 04 cell 6b (median base speed);
+    """Abstract, §VI: CSX's and UP's rules differ 6- to 85-fold. 85: 04 cell 6b (median base speed);
     6: 04 cell 6j at a uniform 79 mph (printed output)."""
     d = decomposition()["DM_total"]
     assert_printed(d["CSX"] / d["UP"], "85", "CSX/UP, median base speed")
@@ -258,8 +265,9 @@ def test_A4_csx_up_fold_range():
 
 
 def test_A5_train_mile_share_with_rule():
-    """Abstract, §V-C: the track each owner with a rule governs carries 61% of freight train-miles (04 cell 6g)."""
+    """Abstract, §V-C: the track BNSF, CSX and UP govern carries 61% of freight train-miles (04 cell 6g)."""
     assert_printed(owner()["cov_tm"] * 100, "61", "covered train-miles, %")
+    assert_printed(owner()["cov_tm"] * 100, "61.1", "covered train-miles, % (04 cell 6g)")
 
 
 def test_A6_owner_assigned_delay():
@@ -283,13 +291,14 @@ def test_A8_single_rule_misstatement():
 
 
 def test_K1_fifty_years_of_records():
-    """§VII: "fifty years of federal records" (incident span 1975-2026, to the nearest ten years)."""
+    """§I: "50 years of FRA incident reports"; §VII: "five decades of federal incident reports" (incident span
+    1975-2026, to the nearest ten years)."""
     y = fig1_frame()["Year"]
     assert round((y.max() - y.min()) / 10) * 10 == 50
 
 
 def test_K2_unpriced_train_miles():
-    """§VII: 39% of freight train-miles currently unpriced (100% - 61%, 04 cell 6g)."""
+    """§VII: the remaining 39% of freight train-miles (100% - 61%, 04 cell 6g)."""
     assert_printed((1 - owner()["cov_tm"]) * 100, "39", "unpriced train-miles, %")
 
 
@@ -400,6 +409,7 @@ def test_P6_spearman_train_miles_vs_route_miles():
     p = proxy()
     have = p["mean_trains_day"].notna() & p["rail_miles_main"].notna() & p["daily_train_miles_freight"].notna()
     r = stats.spearmanr(p.loc[have, "daily_train_miles_freight"], p.loc[have, "rail_miles_main"])[0]
+
     assert_printed(r, "0.637", "rho (from the 4-dp table)")
     assert grab("02", r"vs route-miles alone: ([\d.]+)") == "0.637"
 
@@ -407,9 +417,11 @@ def test_P6_spearman_train_miles_vs_route_miles():
 def test_P7_rho_squared():
     """§IV-B: route-miles alone explain about 40% of the variation (rho^2 ~ 0.41)."""
     r = num(grab("02", r"vs route-miles alone: ([\d.]+)"))
+
     p = proxy()
     have = p["mean_trains_day"].notna() & p["rail_miles_main"].notna() & p["daily_train_miles_freight"].notna()
     r_full = stats.spearmanr(p.loc[have, "daily_train_miles_freight"], p.loc[have, "rail_miles_main"])[0]
+
     assert_printed(r_full ** 2, "0.41", "rho^2")
     assert round(r ** 2 * 10) * 10 == 40
 
@@ -441,6 +453,7 @@ def test_P12_restricted_hours_fraction():
     """§IV-C, Table I: H_d/H_o = 6/24 central, 4/24 and 8/24 sweep (config.yaml; Table I columns scale exactly)."""
     d = CFG["delay"]
     assert (d["H_o"], d["H_d"]["low"], d["H_d"]["central"], d["H_d"]["high"]) == (24, 4, 6, 8)
+
     s = summary()
     assert np.allclose(s["annual_DM_c_low"] / s["annual_DM_c_central"], 4 / 6, rtol=1e-12)
     assert np.allclose(s["annual_DM_c_high"] / s["annual_DM_c_central"], 8 / 6, rtol=1e-12)
@@ -453,6 +466,7 @@ def test_P13_rule_schedules():
     got = {k: (r[k]["kind"], [list(map(float, t)) for t in r[k]["tiers"]]) for k in RULES}
     assert got == {"UP": ("cap", [[100, 40]]), "CSX": ("red", [[85, 20]]),
                    "BNSF": ("cap", [[85, 50], [115, 40]]), "BNSF_upper": ("cap", [[85, 40]])}
+
     txt = printed_text("04")
     for line in ("k=cap  tiers=((100.0, 40.0),)", "k=red  tiers=((85.0, 20.0),)",
                  "k=cap  tiers=((85.0, 50.0), (115.0, 40.0))", "k=cap  tiers=((85.0, 40.0),)"):
@@ -474,9 +488,11 @@ def test_P15_owner_share_allocation():
     com = pd.read_csv(CFG["derived_files"]["owner_route_miles"], dtype={"FIPS Code": str})
     key = ["FIPS Code", "owner"]
     j = reb.merge(com, on=key, how="outer", suffixes=("_r", "_c"), indicator=True)
+
     assert (j["_merge"] == "both").all()
     assert np.allclose(j["miles_r"], j["miles_c"], rtol=0, atol=1e-9)
     assert np.allclose(j["share_r"], j["share_c"], rtol=0, atol=1e-12)
+
     assert (reb.groupby("FIPS Code")["share"].sum() - 1).abs().max() < 1e-9
     assert owner()["miles_gap"] < 1e-3
 
@@ -521,8 +537,10 @@ def test_R7_fig1_frame():
     t = f["Temperature"].dropna()
     lo, hi = CFG["incidents"]["temperature_plausible_F"]
     assert t.between(lo, hi).all()
+
     s = fig1_stats()
     assert s["n_t109"] + s["n_other"] == len(t) == 178995
+
     assert int(f.loc[f["Temperature"].notna(), "Year"].min()) == 1975
     assert int(f.loc[f["Temperature"].notna(), "Year"].max()) == 2026
 
@@ -547,9 +565,11 @@ def test_F1_fig1_export():
     statistics the panel shows (printed output: n, medians, r)."""
     eps, png = FIG / "F2b-temperature-t109.eps", FIG / "F2b-temperature-t109.png"
     assert eps.is_file() and png.is_file()
+
     x0, y0, x1, y1 = _eps_bbox(eps)
     assert (round(x1 - x0, 2), round(y1 - y0, 2)) == (243.84, 192.0)
     assert _png_size(png) == (1016, 800)                   # 243.84 x 192 pt at 300 dpi
+
     line = grab("01", r"(Fig\. 1: T109 n=.*)")
     assert "T109 n=2,242 (median 88°F)" in line and "other n=176,753 (median 58°F)" in line
     assert_printed(num(re.search(r"r_rb = ([\d.]+)", line).group(1)), "0.709", "printed r_rb")
@@ -631,15 +651,20 @@ def _chain() -> dict:
     DC, so 'not in the temperature layer' = AK/HI/DC; checked against the printed drops in test_X2)."""
     p = proxy()
     n = {"with_traffic": int(p["n_crossings"].notna().sum())}
+
     a = p[p["n_crossings"].notna()]
     a = a[~a.index.str[:2].isin(NOT_CONUS)]
     n["in_temperature_layer"] = len(a)
+
     a = a[a["rail_miles_main"].notna()]
     n["with_main_miles"] = len(a)
+
     a = a[(a["rail_miles_main"] > 0) & (a["mean_freight_day"] > 0)]
     n["with_freight"] = len(a)
+
     z = a[a["median_timetable_speed"] <= 0]
     n["zero_speed"], n["zero_speed_miles"] = len(z), z["rail_miles_main"].sum()
+
     a = a[a["median_timetable_speed"] > 0]
     n["kept"], n["kept_miles"], n["kept_index"] = len(a), a["rail_miles_main"].sum(), a.index
     return n
@@ -665,8 +690,10 @@ def test_T1_csx_annual_delay():
 
 def test_T2_csx_sweep():
     """Table I, CSX sweep 16.6M-33.3M (16,640,894 to 33,281,788)."""
-    assert_printed(_dm("CSX", "low") / 1e6, "16.6") ; assert_printed(_dm("CSX", "high") / 1e6, "33.3")
-    assert_printed(_dm("CSX", "low"), "16,640,894"); assert_printed(_dm("CSX", "high"), "33,281,788")
+    assert_printed(_dm("CSX", "low") / 1e6, "16.6")
+    assert_printed(_dm("CSX", "high") / 1e6, "33.3")
+    assert_printed(_dm("CSX", "low"), "16,640,894")
+    assert_printed(_dm("CSX", "high"), "33,281,788")
 
 
 def test_T3_csx_counties_with_delay():
@@ -677,7 +704,8 @@ def test_T3_csx_counties_with_delay():
 def test_T4_csx_no_delay():
     """Table I, CSX: no delay in 429 counties (17%)."""
     n = len(dm()) - _with_delay("CSX")
-    assert n == 429; assert_printed(n / len(dm()) * 100, "17")
+    assert n == 429
+    assert_printed(n / len(dm()) * 100, "17")
 
 
 def test_T5_csx_rho_vs_up():
@@ -692,7 +720,8 @@ def test_T6_bnsf_lower_annual_delay():
 
 def test_T7_bnsf_lower_sweep():
     """Table I, BNSF lower bound sweep 1.25M-2.51M."""
-    assert_printed(_dm("BNSF", "low") / 1e6, "1.25"); assert_printed(_dm("BNSF", "high") / 1e6, "2.51")
+    assert_printed(_dm("BNSF", "low") / 1e6, "1.25")
+    assert_printed(_dm("BNSF", "high") / 1e6, "2.51")
 
 
 def test_T8_bnsf_lower_counties_with_delay():
@@ -703,12 +732,14 @@ def test_T8_bnsf_lower_counties_with_delay():
 def test_T9_bnsf_lower_no_delay():
     """Table I, BNSF lower bound: no delay in 2,039 counties (79%)."""
     n = len(dm()) - _with_delay("BNSF")
-    assert n == 2039; assert_printed(n / len(dm()) * 100, "79")
+    assert n == 2039
+    assert_printed(n / len(dm()) * 100, "79")
 
 
 def test_T10_bnsf_lower_rho():
     """Table I, BNSF lower bound: rho 0.100 vs CSX, 0.591 vs UP."""
-    assert_printed(rho().loc["BNSF", "CSX"], "0.100"); assert_printed(rho().loc["BNSF", "UP"], "0.591")
+    assert_printed(rho().loc["BNSF", "CSX"], "0.100")
+    assert_printed(rho().loc["BNSF", "UP"], "0.591")
 
 
 def test_T11_bnsf_upper_annual_delay():
@@ -718,7 +749,8 @@ def test_T11_bnsf_upper_annual_delay():
 
 def test_T12_bnsf_upper_sweep():
     """Table I, BNSF upper bound sweep 3.29M-6.58M."""
-    assert_printed(_dm("BNSF_upper", "low") / 1e6, "3.29"); assert_printed(_dm("BNSF_upper", "high") / 1e6, "6.58")
+    assert_printed(_dm("BNSF_upper", "low") / 1e6, "3.29")
+    assert_printed(_dm("BNSF_upper", "high") / 1e6, "6.58")
 
 
 def test_T13_bnsf_upper_counties_with_delay():
@@ -729,12 +761,14 @@ def test_T13_bnsf_upper_counties_with_delay():
 def test_T14_bnsf_upper_no_delay():
     """Table I, BNSF upper bound: no delay in 1,698 counties (66%)."""
     n = len(dm()) - _with_delay("BNSF_upper")
-    assert n == 1698; assert_printed(n / len(dm()) * 100, "66")
+    assert n == 1698
+    assert_printed(n / len(dm()) * 100, "66")
 
 
 def test_T15_bnsf_upper_rho():
     """Table I, BNSF upper bound: rho 0.194 vs CSX, 0.754 vs UP."""
-    assert_printed(rho().loc["BNSF_upper", "CSX"], "0.194"); assert_printed(rho().loc["BNSF_upper", "UP"], "0.754")
+    assert_printed(rho().loc["BNSF_upper", "CSX"], "0.194")
+    assert_printed(rho().loc["BNSF_upper", "UP"], "0.754")
 
 
 def test_T16_up_annual_delay():
@@ -744,7 +778,8 @@ def test_T16_up_annual_delay():
 
 def test_T17_up_sweep():
     """Table I, UP sweep 0.20M-0.39M."""
-    assert_printed(_dm("UP", "low") / 1e6, "0.20"); assert_printed(_dm("UP", "high") / 1e6, "0.39")
+    assert_printed(_dm("UP", "low") / 1e6, "0.20")
+    assert_printed(_dm("UP", "high") / 1e6, "0.39")
 
 
 def test_T18_up_counties_with_delay():
@@ -755,7 +790,8 @@ def test_T18_up_counties_with_delay():
 def test_T19_up_no_delay():
     """Table I, UP: no delay in 2,041 counties (79%)."""
     n = len(dm()) - _with_delay("UP")
-    assert n == 2041; assert_printed(n / len(dm()) * 100, "79")
+    assert n == 2041
+    assert_printed(n / len(dm()) * 100, "79")
 
 
 def test_T20_up_rho_vs_csx():
@@ -765,37 +801,44 @@ def test_T20_up_rho_vs_csx():
 
 def test_C1_central_totals_in_text():
     """§V-C: CSX ~25.0 million, UP 0.30 million, BNSF 1.9 to 4.9 million a year."""
-    assert_printed(_dm("CSX") / 1e6, "25.0"); assert_printed(_dm("UP") / 1e6, "0.30")
-    assert_printed(_dm("BNSF") / 1e6, "1.9"); assert_printed(_dm("BNSF_upper") / 1e6, "4.9")
+    assert_printed(_dm("CSX") / 1e6, "25.0")
+    assert_printed(_dm("UP") / 1e6, "0.30")
+    assert_printed(_dm("BNSF") / 1e6, "1.9")
+    assert_printed(_dm("BNSF_upper") / 1e6, "4.9")
 
 
 def test_C2_dollars_per_train_hour():
     """§V-C: $1,124-$3,249 per train-hour across train types (2024 dollars; 04 cell 6d)."""
     lo, hi = dollars_per_hour()
-    assert_printed(lo, "1,124"); assert_printed(hi, "3,249")
+    assert_printed(lo, "1,124")
+    assert_printed(hi, "3,249")
 
 
 def test_C3_csx_dollars():
     """§V-C: $0.47-1.35 billion a year under CSX's rule."""
     lo, hi = annual_dollars("CSX")
-    assert_printed(lo / 1e9, "0.47"); assert_printed(hi / 1e9, "1.35")
+    assert_printed(lo / 1e9, "0.47")
+    assert_printed(hi / 1e9, "1.35")
 
 
 def test_C4_bnsf_dollars():
     """§V-C: $35-267 million under BNSF's (lower bound x low cost, upper bound x high cost)."""
-    assert_printed(annual_dollars("BNSF")[0] / 1e6, "35"); assert_printed(annual_dollars("BNSF_upper")[1] / 1e6, "267")
+    assert_printed(annual_dollars("BNSF")[0] / 1e6, "35")
+    assert_printed(annual_dollars("BNSF_upper")[1] / 1e6, "267")
 
 
 def test_C5_up_dollars():
     """§V-C: $6-16 million under UP's (5.53 rounds to 6)."""
     lo, hi = annual_dollars("UP")
-    assert_printed(lo / 1e6, "6"); assert_printed(hi / 1e6, "16")
+    assert_printed(lo / 1e6, "6")
+    assert_printed(hi / 1e6, "16")
 
 
 def test_C6_extremes_differ_85_fold():
     """§V-C: the extremes between these rules differ 85-fold (CSX/UP = 84.51)."""
     r = _dm("CSX") / _dm("UP")
-    assert_printed(r, "85"); assert_printed(r, "84.51", "unrounded baseline")
+    assert_printed(r, "85")
+    assert_printed(r, "84.51", "unrounded baseline")
 
 
 def test_C7_train_miles_under_order():
@@ -841,12 +884,14 @@ def test_C13_bnsf_upper_a_fifth_of_csx():
 def test_C14_csx_vs_cap_rules_rho():
     """§V-C, §VI: CSX's county ranking correlates with the cap-based rules at only 0.10 to 0.20."""
     r = [rho().loc["CSX", k] for k in ("UP", "BNSF", "BNSF_upper")]
-    assert_printed(min(r), "0.10"); assert_printed(max(r), "0.20")
+    assert_printed(min(r), "0.10")
+    assert_printed(max(r), "0.20")
 
 
 def test_C15_cap_rules_agree():
     """§V-C: the two cap-based rules agree at 0.59 to 0.75 (UP vs BNSF lower and upper)."""
-    assert_printed(rho().loc["UP", "BNSF"], "0.59"); assert_printed(rho().loc["UP", "BNSF_upper"], "0.75")
+    assert_printed(rho().loc["UP", "BNSF"], "0.59")
+    assert_printed(rho().loc["UP", "BNSF_upper"], "0.75")
 
 
 def test_C16_bnsf_within_bounds():
@@ -897,6 +942,7 @@ def test_C23_train_miles_at_or_below_60_mph():
 def test_C24_route_miles_covered():
     """§V-C: the three published rules cover 50% of main-network route-miles (04 cell 6g; 49.6%)."""
     assert_printed(owner()["cov_rm"] * 100, "50")
+    assert_printed(owner()["cov_rm"] * 100, "49.6", "covered route-miles, % (04 cell 6g)")
 
 
 def test_C25_largest_remaining_owner():
@@ -908,13 +954,15 @@ def test_C25_largest_remaining_owner():
 def test_C26_csx_on_all_covered_track():
     """§V-C: applying CSX's rule to all of it would overstate this 3.1 to 4.0-fold (04 cell 6g)."""
     o = owner()
-    assert_printed(o["one"]["CSX"] / o["hi"], "3.1"); assert_printed(o["one"]["CSX"] / o["lo"], "4.0")
+    assert_printed(o["one"]["CSX"] / o["hi"], "3.1")
+    assert_printed(o["one"]["CSX"] / o["lo"], "4.0")
 
 
 def test_C27_up_on_all_covered_track():
     """§V-C: applying UP's would understate it 13 to 17-fold (04 cell 6g; 13.2 to 17.1)."""
     o = owner()
-    assert_printed(o["lo"] / o["one"]["UP"], "13"); assert_printed(o["hi"] / o["one"]["UP"], "17")
+    assert_printed(o["lo"] / o["one"]["UP"], "13")
+    assert_printed(o["hi"] / o["one"]["UP"], "17")
 
 
 def test_C28_bnsf_upper_inside_range():
@@ -943,7 +991,10 @@ def test_F2_fig2_export():
     assert eps.is_file()
     x0, y0, x1, y1 = _eps_bbox(eps)
     assert (round(x1 - x0, 2), round(y1 - y0, 2)) == (491.04, 156.96)   # 2046 x 654 px at 300 dpi, in points
-    pos = pd.concat([dm()["CSX"], dm()["UP"]]); pos = pos[pos > 0]
+
+    pos = pd.concat([dm()["CSX"], dm()["UP"]])
+    pos = pos[pos > 0]
+
     # The paper's colour bar is labelled -1 to 5: the integer ticks inside [log10 min, log10 max]
     lo, hi = np.log10(pos.min()), np.log10(pos.max())
     assert (int(np.ceil(lo)), int(np.floor(hi))) == (-1, 5), (lo, hi)
@@ -996,6 +1047,7 @@ def test_V7_t109_incidents_matched():
     m = concordance()
     assert len(m) == 147 and int(m["T_F"].notna().sum()) == 147
     assert (m["Primary Accident Cause Code"].astype(str).str.strip() == "T109").all()
+
     d = pd.to_datetime(m["date"])
     assert d.min() >= pd.Timestamp("2016-01-01") and d.max() <= pd.Timestamp("2026-07-31")
 
@@ -1004,7 +1056,8 @@ def test_V8_incidents_on_hot_days():
     """§V-D: 99 of these incidents (67%) occurred on days >= 85°F (04 cell 8a/8b)."""
     m = concordance()
     k = int((m["T_F"] >= CFG["validation"]["hot_day_F"]).sum())
-    assert k == 99; assert_printed(k / len(m) * 100, "67")
+    assert k == 99
+    assert_printed(k / len(m) * 100, "67")
 
 
 def test_V9_expected_hot_day_incidents():
@@ -1016,6 +1069,7 @@ def test_V10_binomial_p():
     """§V-D: one-sided binomial test, p < 10^-33 (printed output, 04 cell 8b: 7.5e-34)."""
     p = num(grab("04", r"one-sided p = ([\d.e+-]+)"))
     assert p < 1e-33
+
     k, n = 99, 147
     p_bar = num(grab("04", r"expected [\d.]+ \(([\d.]+)%\)")) / 100     # printed to 0.1%
     assert stats.binomtest(k, n, p_bar, alternative="greater").pvalue < 1e-33
@@ -1043,7 +1097,8 @@ def test_S2_chinowsky_annuity():
 def test_S3_bnsf_under_county_max_speed():
     """§VI: county maximum timetable speed raises BNSF's rule to $111-605 million a year (printed output, 04 cell 6h)."""
     r = row_6h("maximum (Chinowsky)")
-    assert_printed(r["BNSF$lo"], "111"); assert_printed(r["BNSF$hi"], "605")
+    assert_printed(r["BNSF$lo"], "111")
+    assert_printed(r["BNSF$hi"], "605")
 
 
 def test_S4_csx_up_under_max_speed():
@@ -1059,9 +1114,11 @@ def test_S5_owner_assigned_under_max_speed():
                   printed_text("04"))
     assert m, "cell 6h full-precision owner-assigned line not found"
     lo_chg, hi_chg = num(m.group(1)), num(m.group(2))
+
     assert lo_chg < 0 and hi_chg < 0                        # "falling"
     assert_printed(-lo_chg, "24", "owner-assigned change, low")
     assert_printed(-hi_chg, "11", "owner-assigned change, high")
+
     # consistent with the 2-dp table above it and the unrounded median totals (6g)
     r, o = row_6h("maximum (Chinowsky)"), owner()
     assert abs((r["own_lo"] / (o["lo"] / 1e6) - 1) * 100 - lo_chg) < 0.2
@@ -1075,21 +1132,18 @@ def test_S6_trigger_frequency_difference():
     assert_printed(row_6j("60.0")["CSX/UP"], "17.5")
 
 
-def test_S7_more_train_miles_under_order():
-    """§VI: its trigger applies a slow order to 17.5 times more train-miles (04 cell 6b)."""
-    d = decomposition()
-    assert_printed(d.loc["CSX", "F_in_force"] / d.loc["UP", "F_in_force"], "17.5")
-
-
 # =============================================================================================
-# Items the author is adding or rewording after the approved corrections (baselines, not yet in the PDF)
+# Items added in the author's last revision (X1-X3, X7), and supporting values the paper does not print
+# (X4-X6, X8, X9)
 # =============================================================================================
 
 def test_X1_annual_freight_train_miles():
-    """P16 / 04 cell 3b: sum of N_c x L_c over the 2,573 counties x 365 = 338.4 million train-miles a year."""
+    """§IV-B (P16 / 04 cell 3b): "338 million freight train-miles per year": sum of N_c x L_c over the 2,573 counties x 365 = 338.4 million train-miles a year."""
     c = core()
     v = (c["N_c"] * c["L_c"]).sum() * CFG["train_miles"]["days_per_year"]
+
     assert_printed(v / 1e6, "338.4")
+    assert_printed(v / 1e6, "338")                     # §IV-B prints "338 million"
     assert re.search(r"= 338\.4 million per year", printed_text("04"))
 
 
@@ -1101,6 +1155,7 @@ def test_X2_county_chain():
            (2704, 2693, 2620, 2603, 2573)
     assert set(n["kept_index"]) == set(dm().index)
     assert_printed(n["kept_miles"], "130,380")
+
     txt = printed_text("04")
     for pat in (r"dropped 11 of 2,723 rows", r"dropped 73 of 2,712 rows", r"dropped 17 of 2,620 rows",
                 r"30 counties \| 1,395 route-miles"):
@@ -1108,33 +1163,91 @@ def test_X2_county_chain():
 
 
 def test_X3_spearman_both_with_delay():
-    """§V-C (F5, reworded): rho over counties with delay under both rules: CSX-UP 0.64; CSX-BNSF 0.77-0.79."""
+    """§V-C: rho over counties with delay under both rules: CSX-UP 0.64; CSX-BNSF 0.77-0.79."""
     s = csv("spearman_both_with_delay.csv").set_index(["rule_a", "rule_b"])
     want = {("UP", "CSX"): ("0.638", 532), ("CSX", "BNSF"): ("0.789", 534), ("CSX", "BNSF_upper"): ("0.770", 875),
             ("UP", "BNSF"): ("0.666", 342), ("UP", "BNSF_upper"): ("0.766", 532), ("BNSF", "BNSF_upper"): ("0.976", 534)}
+
     for k, (r, n) in want.items():
         assert_printed(s.loc[k, "rho_both_with_delay"], r, str(k))
         assert int(s.loc[k, "counties_both_with_delay"]) == n, k
+
     assert_printed(s.loc[("UP", "CSX"), "rho_both_with_delay"], "0.64")
     assert_printed(s.loc[("CSX", "BNSF_upper"), "rho_both_with_delay"], "0.77")
     assert_printed(s.loc[("CSX", "BNSF"), "rho_both_with_delay"], "0.79")
+
     # recomputed from the per-county table (04 cell 6k)
     D = dm()
     both = (D["UP"] > 0) & (D["CSX"] > 0)
     assert_printed(D.loc[both, ["UP", "CSX"]].corr(method="spearman").iloc[0, 1], "0.638")
+
     # Table I's all-county rho stays as printed
     assert_printed(s.loc[("UP", "CSX"), "rho_all_counties"], "0.196")
 
 
 def test_X4_base_speed_band_10_40():
-    """§V-C / 04 cell 6f: delay under CSX's reduction in the 10-40 mph band, 18,850,337 delay-minutes a year."""
+    """Supporting value, not printed in the paper (04 cell 6f): delay under CSX's reduction in the 10-40 mph band, 18,850,337 delay-minutes a year."""
     c = core()
     band = (c["S_o"] > 10) & (c["S_o"] <= 40)
+
     assert_printed(dm().loc[band, "CSX"].sum(), "18,850,337")
     assert int(band.sum()) == 1271
     assert dm().loc[band, "BNSF_upper"].sum() == 0
 
 
 def test_X5_csx_at_79_mph():
-    """§V-D / 04 cell 6j: CSX at a uniform 79 mph, 4.784 million delay-minutes a year (printed output)."""
+    """Supporting value for §V-D, not printed in the paper (04 cell 6j): CSX at a uniform 79 mph, 4.784 million delay-minutes a year (printed output)."""
     assert_printed(row_6j("79.0")["CSX"], "4.784")
+
+
+# ---- §IV-B external check: BTS National Transportation Statistics, Table 4-17 --------------------------
+# U.S. Bureau of Transportation Statistics, "Table 4-17: Class I Rail Freight Fuel Consumption and Travel",
+# National Transportation Statistics, https://www.bts.gov/content/class-i-rail-freight-fuel-consumption-and-travel
+# (accessed Nov. 2026). Row "Freight train-miles", millions; the file is raw_files.bts_table_4_17.
+
+@lru_cache(maxsize=None)
+def bts_freight_train_miles() -> pd.Series:
+    """Class I freight train-miles (millions) by year, read from BTS Table 4-17."""
+    path = CFG["raw"]["bts_table_4_17"]
+    assert path.is_file(), f"BTS Table 4-17 not found: {path} (see data/README.md)"
+
+    t = pd.read_excel(path, sheet_name="4-17", header=None)
+    years = t.iloc[1, 1:]
+    row = t[t[0].astype(str).str.startswith("Freight train-miles")]
+    assert len(row) == 1, "BTS Table 4-17: no single 'Freight train-miles' row"
+
+    s = pd.Series(row.iloc[0, 1:].to_numpy(float), index=years.astype(int).to_numpy())
+    return s
+
+
+def _proxy_train_miles_m() -> float:
+    c = core()
+    return (c["N_c"] * c["L_c"]).sum() * CFG["train_miles"]["days_per_year"] / 1e6
+
+
+def test_X6_bts_mean_constant():
+    """Supporting value, not printed in the paper (§IV-B check): config.yaml's cited constant equals the 2016-2024 mean of BTS Table 4-17 (415.8 million)."""
+    m = bts_freight_train_miles().loc[2016:2024]
+    assert len(m) == 9
+    assert_printed(m.mean(), "415.8", "BTS 2016-2024 mean")
+    assert CFG["train_miles"]["bts_class1_mean_2016_2024_millions"] == 415.8
+
+
+def test_X7_train_miles_share_of_bts():
+    """§IV-B: 338 million train-miles a year is approximately 81% of the Class I freight train-miles BTS reports for
+    2016-2024 (BTS Table 4-17; 04 cell 3b prints it)."""
+    share = _proxy_train_miles_m() / bts_freight_train_miles().loc[2016:2024].mean()
+    assert_printed(share * 100, "81")
+    assert re.search(r"= 81\.\d% of the Class I freight train-miles BTS reports", printed_text("04"))
+
+
+def test_X8_train_miles_share_of_bts_2016_2019():
+    """Supporting value, not printed in the paper (§IV-B check, 2016-2019): 74% of the 2016-2019 level (BTS Table 4-17)."""
+    share = _proxy_train_miles_m() / bts_freight_train_miles().loc[2016:2019].mean()
+    assert_printed(share * 100, "74")
+
+
+def test_X9_train_miles_share_of_bts_2020_2024():
+    """Supporting value, not printed in the paper (§IV-B check, 2020-2024): 89% of the 2020-2024 level (BTS Table 4-17)."""
+    share = _proxy_train_miles_m() / bts_freight_train_miles().loc[2020:2024].mean()
+    assert_printed(share * 100, "89")

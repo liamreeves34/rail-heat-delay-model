@@ -24,6 +24,7 @@ raw_files:
   county_shapes: Census/cb_2018_us_county_5m.zip
   nclimgrid_dir: nClimGrid/            # folder of tmax-YYYYMM-cty-scaled.csv files
   ncei_fips_crosswalk: NCEI/us-state-codes_ncei-to-fips.csv
+  bts_table_4_17: BTS/table_04_17_072726.xlsx   # BTS NTS Table 4-17 (read by tests/ for the §IV-B check)
 
 # Files the notebooks pass to each other (relative to outputs_dir), and committed tables
 # (relative to derived_dir).
@@ -34,7 +35,7 @@ intermediate:
 derived:
   owner_route_miles: county_owner_route_miles.csv     # read by 04 cell 6g (committed copy; see 03)
 
-# Retired county FIPS -> current code (stage 2C). One shared remap: the four counties that notebook
+# Retired county FIPS -> current code. One shared remap: the four counties that notebook
 # 01 cell "missing_codes" remaps by name in the incident data (§IV-A), plus South Boston, which
 # appears only in the crossing data (Clifton Forge appears only in the incidents). Applied to the Form 71
 # county code in notebook 02 (before grouping by county) and wherever notebook 04 keys on FIPS.
@@ -88,7 +89,7 @@ window:
 #   tiers: [threshold °F, v mph] pairs, thresholds strictly ascending. Tier j is in force when the
 #          day's maximum temperature T >= t_j (Eq. (2)); the highest such tier applies.
 # Source of the four freight rules: Chinowsky et al. (2019) Table 2, after Changnon (2006)
-# (paper refs. [2], [18]). BNSF publishes only the endpoints of its banded rule, so the paper
+# (paper refs. [2], [19]). BNSF publishes only the endpoints of its banded rule, so the paper
 # brackets it: lower bound [(85, cap 50), (115, cap 40)], upper bound [(85, cap 40)] (§IV-C).
 # To price a new rule, add an entry (see README, "How to price your own rule"). The key becomes
 # the rule's row/column name in the output tables. Cells 6f, 6g, 6h and 6j are specific to the
@@ -117,7 +118,7 @@ rules:
 
 delay:
   # Restricted hours H_d out of operating hours H_o per day (paper Eq. (6), §IV-C), hours.
-  # H_d = 6 is the 1-7 p.m. heat-order window (VA DRPT 2008, paper ref. [16], via Chinowsky
+  # H_d = 6 is the 1-7 p.m. heat-order window (VA DRPT 2008, paper ref. [17], via Chinowsky
   # §3.3.1); H_o = 24 for round-the-clock Class I freight. Table I sweeps H_d = 4 and 8.
   H_o: 24
   H_d:
@@ -155,9 +156,9 @@ owner_rules:
   CSXT: {low: CSX,  high: CSX}
 
 # Dollar cost of delay (paper §V-C; Eq. (6), C_c = C_m x DM_c). Lovett et al. (2015) Table 11
-# freight train delay cost per train-hour: low = bulk, high = intermodal with lading (paper ref. [17]),
+# freight train delay cost per train-hour: low = bulk, high = intermodal with lading (paper ref. [18]),
 # in dollar_year dollars, converted to report_year dollars with the GDP price deflator
-# (BEA via FRED, series A191RD3A086NBEA, 2017 = 100; paper ref. [19]).
+# (BEA via FRED, series A191RD3A086NBEA, 2017 = 100; paper ref. [20]).
 cost:
   per_train_hour_low: 834.0        # $ per train-hour, dollar_year dollars
   per_train_hour_high: 2411.0      # $ per train-hour, dollar_year dollars
@@ -190,6 +191,11 @@ sweeps:
   # "median (paper)" is always included as the reference row.
   base_speed_conventions: ["90th percentile", "maximum (Chinowsky)", "train-weighted median"]
 
-# Cell 3b diagnostic: days per year used to annualize daily freight train-miles.
+# Cell 3b: days per year used to annualize daily freight train-miles, and the §IV-B external check:
+# the Class I freight train-miles BTS reports, mean of 2016-2024, in millions. Source: U.S. Bureau of
+# Transportation Statistics, National Transportation Statistics, Table 4-17 "Class I Rail Freight Fuel
+# Consumption and Travel", row "Freight train-miles" (paper ref. [16]; accessed Nov. 2026; raw_files.bts_table_4_17).
+# tests/test_paper_numbers.py recomputes this mean from the table.
 train_miles:
   days_per_year: 365
+  bts_class1_mean_2016_2024_millions: 415.8

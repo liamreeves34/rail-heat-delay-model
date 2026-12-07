@@ -17,6 +17,7 @@ File names of the raw inputs (``raw_files``), lowest to highest precedence:
 ``data/download_data.py`` writes when it saves fresh downloads under their download
 date; ``config.local.yaml``.
 """
+
 from __future__ import annotations
 
 import os
@@ -75,6 +76,7 @@ def load_config(root: str | Path | None = None) -> dict:
     with open(root / CONFIG_NAME, encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
     src = CONFIG_NAME
+
     local = root / LOCAL_NAME
     over = {}
     if local.is_file():
@@ -83,6 +85,7 @@ def load_config(root: str | Path | None = None) -> dict:
         if (over.get("paths") or {}).get("raw_dir"):
             src = LOCAL_NAME
         cfg = _merge(cfg, over)
+
     env = os.environ.get(ENV_RAW_DIR)
     if env:
         cfg.setdefault("paths", {})["raw_dir"] = env
@@ -92,6 +95,7 @@ def load_config(root: str | Path | None = None) -> dict:
     cfg["raw_dir_source"] = src
     cfg["paths"] = {k: _resolve(v, root) for k, v in cfg["paths"].items()}
     raw_dir = cfg["paths"]["raw_dir"]
+
     # A raw folder filled by data/download_data.py names its fresh files by download date;
     # config.local.yaml still wins over it.
     rf = raw_dir / RAW_FILES_NAME
@@ -101,9 +105,11 @@ def load_config(root: str | Path | None = None) -> dict:
             listed = (yaml.safe_load(f) or {}).get("raw_files") or {}
         cfg["raw_files"] = {**(cfg.get("raw_files") or {}), **listed, **(over.get("raw_files") or {})}
         cfg["raw_files_source"] = f"{RAW_FILES_NAME} in raw_dir"
+
     cfg["raw"] = {k: _resolve(v, raw_dir) for k, v in (cfg.get("raw_files") or {}).items()}
     cfg["out"] = {k: _resolve(v, cfg["paths"]["outputs_dir"]) for k, v in (cfg.get("intermediate") or {}).items()}
     cfg["derived_files"] = {k: _resolve(v, cfg["paths"]["derived_dir"]) for k, v in (cfg.get("derived") or {}).items()}
+
     for k in ("outputs_dir", "figures_dir"):
         cfg["paths"][k].mkdir(parents=True, exist_ok=True)
     return cfg

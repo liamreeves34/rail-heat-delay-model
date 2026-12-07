@@ -28,6 +28,7 @@ files match.
 
 Standard library only, plus PyYAML through src/raildelay/config.py.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,9 +47,11 @@ from raildelay import load_config  # noqa: E402
 
 SOCRATA = "https://data.transportation.gov/api/views/{id}/rows.csv?accessType=DOWNLOAD"
 NCLIMGRID = "https://www.ncei.noaa.gov/data/nclimgrid-daily/access/averages/{y}/tmax-{y}{m:02d}-cty-scaled.csv"
+
 # nClimGrid-Daily months the paper used (Jan 2016 - Jul 2026; notebook 04 uses complete years only).
 NCLIMGRID_FIRST, NCLIMGRID_LAST = (2016, 1), (2026, 7)
 USER_AGENT = "rail-heat-delay-model data downloader (research code)"
+
 # Living datasets whose file names carry a date: fresh copies get the download date.
 DATED = ("form54_full", "form54_unique", "form71")
 RAW_FILES_NAME = "raw_files.yaml"
@@ -58,6 +61,7 @@ def dated_name(path: Path, day: str) -> Path:
     """The paper's dated file name with its date replaced by `day` (YYYYMMDD)."""
     stem = re.sub(r"_\d{8}$", "", path.stem)
     return path.with_name(f"{stem}_{day}{path.suffix}")
+
 
 # key in config.yaml raw_files -> how to get it
 SOURCES = {
@@ -98,10 +102,18 @@ SOURCES = {
         how="manual",
         page="https://railroads.dot.gov/forms-guides-publications/guides/train-accident-cause-codes",
         note="FRA Guide, Appendix C: Train Accident Cause Codes. Published as an .xls; the notebooks read a CSV "
-             "with columns Code, Description, Category, Title (blocked to scripted downloads).",
+             "with columns Code, Description, Category, Title. (The page blocks scripted downloads.)",
         steps=["Download 'Appendix C - Train Accident Cause Codes.xls' from the page above in a browser.",
                "Open it in a spreadsheet program and save the cause-code sheet as CSV (UTF-8) to {dest}.",
                "Check the header row reads: Code, Description, Category, Title (notebook 01 cell 'CAUSE_PATH')."]),
+    "bts_table_4_17": dict(
+        how="manual",
+        page="https://www.bts.gov/content/class-i-rail-freight-fuel-consumption-and-travel",
+        note="BTS National Transportation Statistics, Table 4-17: Class I Rail Freight Fuel Consumption and "
+             "Travel (.xlsx). Read only by tests/ for the paper's §IV-B check; the paper used table_04_17_072726.xlsx.",
+        steps=["Open the page above and download the table as an Excel file.",
+               "Save it as {dest}. A newer edition can revise recent years; data/checksums_paper.csv identifies "
+               "the paper's copy."]),
     "ncei_fips_crosswalk": dict(
         how="committed", committed="data/derived/us-state-codes_ncei-to-fips.csv",
         page="committed in this repository (data/derived/); no stable public URL exists",
@@ -145,6 +157,7 @@ def main() -> int:
     raw_dir = cfg["paths"]["raw_dir"]
     with open(ROOT / "data" / "checksums_paper.csv", encoding="utf-8") as f:
         paper_hashes = {row["sha256"] for row in csv.DictReader(f)}
+
     now = dt.datetime.now(dt.timezone.utc)
     today, stamp = now.strftime("%Y-%m-%d"), now.strftime("%Y%m%d")
     print(f"raw_dir: {raw_dir}  (set by {cfg['raw_dir_source']}; file names from {cfg['raw_files_source']})")
@@ -157,6 +170,7 @@ def main() -> int:
         dest = cfg["raw"][key]
         if key in DATED and (args.force or not dest.exists()):
             dest = dated_name(dest, stamp)           # a fresh copy is named by its download date
+
         if src["how"] == "nclimgrid":
             wanted += [(key, dest / f"tmax-{y}{m:02d}-cty-scaled.csv", src["url"].format(y=y, m=m))
                        for y, m in nclimgrid_months()]
@@ -169,9 +183,11 @@ def main() -> int:
         if dest.exists() and not args.force:
             print(f"[have]   {dest.name}")
             continue
+
         if src["how"] == "manual":
             manual.append((key, dest))
             continue
+
         if src["how"] == "committed":
             print(f"[copy]   {dest.name}  <-  {src['committed']}")
             if not args.dry_run:
@@ -183,6 +199,7 @@ def main() -> int:
                     print(f"[FAILED] {dest.name}: {e}")
                     failed.append((key, dest, src["committed"]))
             continue
+
         print(f"[get]    {dest.name}  <-  {url}", flush=True)
         if args.dry_run:
             continue
@@ -198,6 +215,7 @@ def main() -> int:
         print(f"\n[MANUAL] {key}: {src['note']}\n         source: {src['page']}")
         for s in src["steps"]:
             print("         - " + s.format(dest=dest))
+
     for key, dest, url in failed:
         src = SOURCES[key]
         print(f"\n[MANUAL] {key}: automatic download failed. Download {url}\n"
@@ -213,15 +231,18 @@ def main() -> int:
     if manifest.exists():
         with open(manifest, encoding="utf-8") as f:
             old = {r["file"]: r for r in csv.DictReader(f)}
+
     missing, differs, renamed, seen = [], [], {}, set()
     for key, dest, url in wanted:
         if not dest.exists():
             missing.append(dest)
             continue
+
         try:
             rel = dest.relative_to(raw_dir).as_posix()
         except ValueError:            # stored outside raw_dir (config.local.yaml override)
             rel = dest.name
+
         h = sha256(dest)
         prev = old.get(rel, {})
         if dest in how:                                   # fetched or copied in this run
@@ -230,18 +251,22 @@ def main() -> int:
             status, downloaded = prev.get("status") or "present", prev.get("downloaded_utc", "")
         else:                                             # placed by hand or through config.local.yaml
             status, downloaded = "present", ""
+
         match = h in paper_hashes
         if not match:
             differs.append(rel)
         if key in DATED and dest != cfg["raw"][key] and dest.is_relative_to(raw_dir):
             renamed[key] = rel
+
         seen.add(rel)
         old[rel] = {"file": rel, "sha256": h, "bytes": dest.stat().st_size, "status": status,
                     "downloaded_utc": downloaded,
                     "source": url or SOURCES[key].get("committed") or SOURCES[key]["page"],
                     "matches_paper_copy": str(match)}
+
     # rows of earlier runs whose file is gone (renamed or deleted) are dropped
     old = {k: v for k, v in old.items() if k in seen or (raw_dir / k).exists()}
+
     raw_dir.mkdir(parents=True, exist_ok=True)
     with open(manifest, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=["file", "sha256", "bytes", "status", "downloaded_utc", "source",
@@ -249,6 +274,7 @@ def main() -> int:
         w.writeheader()
         w.writerows(sorted(old.values(), key=lambda r: r["file"]))
     print(f"\nwrote {manifest} ({len(old)} files)")
+
     if renamed:   # tell the notebooks the download-dated names (src/raildelay/config.py reads this file)
         import yaml
         rf = raw_dir / RAW_FILES_NAME
@@ -257,15 +283,18 @@ def main() -> int:
             with open(rf, encoding="utf-8") as f:
                 listed = (yaml.safe_load(f) or {}).get("raw_files") or {}
         listed.update(renamed)
+
         with open(rf, "w", encoding="utf-8", newline="") as f:
             f.write("# Written by data/download_data.py: raw inputs saved under their download date.\n"
                     "# src/raildelay/config.py reads it; config.local.yaml entries still take precedence.\n")
             yaml.safe_dump({"raw_files": dict(sorted(listed.items()))}, f, sort_keys=False, allow_unicode=True)
         print(f"wrote {rf} ({', '.join(f'{k} -> {Path(v).name}' for k, v in sorted(renamed.items()))})")
+
     if differs:
         print(f"!! {len(differs)} file(s) differ from the copy the paper used; results may not match the paper:")
         for r in differs[:20]:
             print("   ", r)
+
     if missing:
         print(f"!! {len(missing)} file(s) still missing:")
         for p in missing[:20]:

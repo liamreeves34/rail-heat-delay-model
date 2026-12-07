@@ -1,4 +1,5 @@
 """Small fail-loudly helpers for the notebooks: every dropped row is counted and printed."""
+
 from __future__ import annotations
 
 import csv

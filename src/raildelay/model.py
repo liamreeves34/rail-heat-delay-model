@@ -4,13 +4,17 @@ Two implementations of the same mathematics live here:
 
 - the *literal* scalar functions (``j_star``, ``g``, ``S_r_scalar``, ``S_eff_scalar``,
   ``delta_cd_scalar``, ``DM_c_scalar``), written line for line from the paper's equations;
-- the *vectorized* ``RestrictionSchedule.S_r`` / ``S_eff`` and ``delta_cd``, which notebook 04
-  uses at full scale (about 11 million county-days).
+- the *vectorized* ``RestrictionSchedule.S_r`` / ``S_eff`` and ``delta_cd``. Notebook 04 calls
+  ``RestrictionSchedule.S_eff`` on all of its county-days (about 11 million) and writes Eqs. (5)
+  and (6) out inline from that result (cells 5, 6b, 6h and 6j); ``delta_cd`` is the same Eq. (5)
+  as a function, for use outside the notebooks.
 
-Notebook 04 cell 5b checks that the two give the same DM_c for every county.
+Notebook 04 cell 5b checks, county by county, that the scalar functions give the same DM_c as
+cell 5.
 
 Units throughout: temperatures in °F, speeds in mph, route-miles in miles, delay in minutes.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -91,10 +95,12 @@ class RestrictionSchedule:
             NaN where T or S_o is NaN. Overwriting in ascending tier order selects tier j*(T).
         """
         T, S_o = np.asarray(T, float), np.asarray(S_o, float)
+
         out = S_o.copy()                                        # j* = 0 -> S_o
         for t_j, v_j in self.tiers:                             # highest met tier wins = j*
             m = T >= t_j
             out[m] = v_j if self.k == "cap" else S_o[m] - v_j   # g(k, v_j*, S_o), Eq. (3)
+
         in_force = T >= self.tiers[0][0]
         out[in_force] = np.maximum(out[in_force], self.F)       # max(g, F), only when in force
         out[np.isnan(T) | np.isnan(S_o)] = np.nan               # a missing input never looks binding

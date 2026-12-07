@@ -8,6 +8,7 @@ Paper: "Where the Rules Apply: The Cost of Heat Slow Orders on U.S. Freight Rail
 - ``speeds``: county base-speed conventions rebuilt from Form 71 (paper §VI);
 - ``checks``: fail-loudly helpers (FIPS format, counted row drops).
 """
+
 from .config import find_repo_root, load_config
 
 __all__ = ["find_repo_root", "load_config"]

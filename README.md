@@ -3,33 +3,16 @@
 Code for the paper *Where the Rules Apply: The Cost of Heat Slow Orders on U.S. Freight Rail*
 (L. Reeves, S. Chuprov, G. Ali, G. Gutierrez, K. Lopez and C. Tarawneh; submitted to IEEE INNOVARail 2027).
 
-Class I railroads protect continuous welded rail from heat buckling with heat slow orders, so the
-cost of heat is paid mostly as train delay rather than as damage. This repository generalizes the
-delay-minute method of Chinowsky et al. (2019) to any slow-order rule, written as temperature
-thresholds and the speed response at each one (a speed cap or a reduction), and prices that rule as
-annual train delay-minutes and dollars for every county on the U.S. freight network. All inputs come
-from public federal data: FRA accident (Form 6180.54) and crossing-inventory (Form 6180.71) records,
-the BTS North American Rail Network (NARN), and NOAA nClimGrid-Daily county maximum temperatures. The
-notebooks build a county freight-exposure layer (2,573 counties), 11.3 million county-days of
-temperature (2016–2025), and the paper's results: CSX's and UP's published rules differ 6- to 85-fold
-in annual delay on the same network, and priced on each owner's own track the rules produce 3.5 to
-4.5 million delay-minutes a year ($65–244 million). The rules, speeds, hours and dollar costs are
-all set in `config.yaml`.
+This repository generalizes a delay-minute estimation method developed by Chinowsky et al., allowing for any slow-order rule's price to be estimated (in both delay-minutes and monetary cost). Rules must be written as temperature thresholds and the restriction response (a speed cap or a reduction) for each threshold in a regime. The model prices given rules as annual train delay-minutes (and monetary cost) for every county on the U.S. freight network. 
+
+All inputs come from the following public data sources: FRA accident (Form 6180.54) and crossing-inventory (Form 6180.71) records, the BTS North American Rail Network (NARN), and NOAA nClimGrid-Daily county maximum temperatures. The rules, speeds, hours, and dollar costs are all set in `config.yaml`.
 
 **Citation** (see also `CITATION.cff`):
 
 > L. Reeves, S. Chuprov, G. Ali, G. Gutierrez, K. Lopez, and C. Tarawneh, "Where the Rules Apply:
 > The Cost of Heat Slow Orders on U.S. Freight Rail," submitted to IEEE INNOVARail 2027.
-
-> **Two approved corrections since the paper's original run.** The committed derived tables in
-> `data/derived/` reflect them, and so do the notebooks:
-> 1. The four trespasser cause codes are also excluded from Fig. 1 and its rank-biserial test (§IV-A).
->    The "others" count is 176,753 (was 176,786). r = 0.709, the medians and 1.3% do not change.
-> 2. The shared retired-FIPS remap (`fips_remap` in `config.yaml`) is applied to the crossing
->    inventory before grouping by county, so Dade's crossings reach Miami-Dade, Bedford city's reach
->    Bedford County and South Boston's reach Halifax County. Table I CSX is 24,961,341 delay-minutes a
->    year (was 24,963,269), and 2,704 counties have crossing traffic (was 2,707). Every other Table I
->    entry is unchanged.
+>
+> Code: <https://github.com/liamreeves34/rail-heat-delay-model>
 
 ## Quick start
 
@@ -54,16 +37,6 @@ cd ..
 pytest tests/ -v
 ```
 
-If you will commit changes, run `nbstripout --install` once in your clone, so that notebook outputs
-are stripped before they are committed (the `.gitattributes` filter needs it).
-
-Activate the environment before every step: calling its Python directly, without `conda activate`,
-leaves the GDAL settings unset, and pyogrio then prints a warning with your local paths into the
-notebook outputs (the numbers are the same).
-
-To keep the raw files somewhere else, copy `config.local.example.yaml` to `config.local.yaml` (git-ignored)
-and set `paths.raw_dir`, or set the environment variable `RAILDELAY_RAW_DIR`.
-
 Expected run times on a laptop (Windows, Python 3.13):
 
 | Notebook | Time | Notes |
@@ -73,9 +46,8 @@ Expected run times on a laptop (Windows, Python 3.13):
 | `03_owner_route_miles` | ~20 s | NARN read and the owner-share check |
 | `04_heat_delay_model` | ~1 min | 127 monthly nClimGrid files; cell 5b (literal-equation check) and 6h (~10 s) are the slowest |
 
-Each notebook reads only `data/`, `config.yaml` and the outputs of earlier notebooks, and runs top to
-bottom in a fresh kernel. Each one fails with an assertion (not a silent fill or drop) when an input
-is missing, a join loses rows, or a check fails; every dropped row is counted in the printed output.
+Each notebook reads only `data/`, `config.yaml` and the outputs of earlier notebooks. Each one fails with an assertion when an input
+is missing, a join loses rows, or a check fails. Every dropped row is counted in the printed output.
 The publishers update Form 54, Form 71 and NARN, so a fresh download can move the numbers slightly;
 `data/checksums_paper.csv` identifies the exact copies the paper used (see `data/README.md`).
 
@@ -83,7 +55,7 @@ The publishers update Form 54, Form 71 and NARN, so a fresh download can move th
 
 ```
 config.yaml                 every user-set input (rules, floor, hours, base speed, costs, window, filters) and relative paths
-data/README.md              every data source, version, size and terms
+data/README.md              data sources, versions and terms
 data/download_data.py       fetches the raw federal data into data/raw/ (git-ignored)
 data/derived/               small committed tables (exposure layer, per-county delay, summaries)
 notebooks/01_incident_analysis.ipynb    Form 54 cleaning, cause codes, FIPS key, Fig. 1
@@ -94,39 +66,6 @@ src/raildelay/              config loader; the delay equations (model.py); base-
 outputs/                    everything the notebooks write (git-ignored)
 environment.yml, requirements.txt       the environment the results were produced in
 ```
-
-## Outputs and the paper
-
-Notebook cells are labelled by their first comment line (for example `# %% 6g`). Files are in `outputs/`
-unless a `data/derived/` copy is named.
-
-| Paper item | Produced by | File |
-|---|---|---|
-| §III counts: 224,514 forms, 182,197 unique accidents, 1975–2026; 132,151 NARN miles | 01 | printed |
-| §III 237,690 open highway crossings; §IV-B ρ = 0.637 (train-miles vs route-miles) | 02 | printed |
-| County exposure layer N_c, L_c, S_o (§IV-B) | 02 | `county_traffic_proxy.csv` (copy in `data/derived/`) |
-| §IV-A 11 codes missing from Appendix C, 42 trespasser forms, 4 FIPS remaps | 01 | printed |
-| **Fig. 1**, §V-A medians 88 / 58°F, r = 0.709, 1.3% | 01, Fig. 1 cell | `figures/F2b-temperature-t109.eps`, `.png` |
-| Owner route-miles and shares (§IV-C, §V-C) | 03 | `county_owner_route_miles_rebuild.csv` (committed copy `data/derived/county_owner_route_miles.csv`) |
-| §III 3,107 temperature counties; §V-B 11.3M county-days, 78.3 / 2.7 / 4.3 exceedance days | 04 cells 1–2 | printed |
-| §V-B 2,573 counties, 130,380 route-miles, 30 zero-speed counties; §IV-C 603 counties with S_o ≤ 20 | 04 cell 3 | printed |
-| 338 million freight train-miles a year | 04 cell 3b | printed |
-| **Table I**: annual delay per rule at H_d/H_o = 4/24, 6/24, 8/24; counties with and without delay | 04 cells 5, 6 | `L1_regime_summary.csv` (copy in `data/derived/`) |
-| Table I Spearman ρ (all counties, zero-delay counties tied) | 04 cell 6 | printed; per-county delays in `L1_county_delay_minutes.csv` |
-| §V-C Spearman ρ over counties with delay under both rules (CSX–UP 0.64; CSX–BNSF 0.77–0.79) | 04 cell 6k | `spearman_both_with_delay.csv` |
-| **Fig. 2** | 04 cell 6i | `figures/L1_4_DM_pair.eps` |
-| §V-C dollars ($1,124–3,249 per train-hour; $0.47–1.35B, $35–267M, $6–16M) | 04 cell 6d | printed |
-| §V-C decomposition 17.5 × 1.47 × 3.29 (1.427 and 0.434 min per bound train-mile) | 04 cell 6b | `L1_regime_decomposition.csv` (copy in `data/derived/`) |
-| §V-C binding shares 84%, 38%, 76% non-binding | 04 cell 5 | printed |
-| §V-C 85% of train-miles at or below 60 mph | 04 cell 6f | printed |
-| §V-C coverage 50% / 61%; owner-assigned 3.5–4.5M ($65–244M); 3.1–4.0× and 13–17×; 14-fold and ~10-fold | 04 cell 6g | printed |
-| §V-D floor sweep +110% / −33% | 04 cell 6h | printed |
-| §V-D uniform 60 and 79 mph runs (17.5×, 6×, 2.9×) | 04 cell 6j | printed |
-| §V-D 147 incidents, 99 on days ≥ 85°F, 30.6 expected, p < 10⁻³³; r = 0.78 | 04 cells 8a, 8b | `L1_8a_heat_incident_concordance.csv` (copy in `data/derived/`, FRA narrative removed) |
-| §VI county-maximum speed ($111–605M; CSX/UP = 12×; owner-assigned −11 to −24%); $2.4B a year | 04 cell 6h | printed |
-
-The paper's equations are tagged `# Eq. (n)` in the code: Eq. (1)–(4) (the rule, `j*`, `g`, `S_r` and
-`S_eff`) in `src/raildelay/model.py`, and Eq. (5)–(6) (per-train delay and `DM_c`, `C_c`) in notebook 04.
 
 ## How to price your own rule
 
@@ -169,33 +108,47 @@ reduction never goes below the floor `delay.F_floor` (10 mph); and a rule never 
    largest owner without a published rule. Cell 6g then reports 72.9% of freight train-miles covered
    (61.1% before) and an owner-assigned total of 4.0–5.0 million delay-minutes a year ($75–273M).
 
-Other inputs work the same way: `delay.H_d` / `delay.H_o` (restricted hours), `delay.F_floor`,
-`cost` (cost per train-hour, its dollar year and the deflator), `window` (years read; annual figures
-always use only complete calendar years), and `base_speed.convention` (`median`, the paper's; `maximum`,
-each county's maximum timetable speed; or `uniform` with `uniform_mph`). Cells 6f–6j reproduce
-specific paper analyses and need the four paper rules and the `median` base speed. Notebook 04
-writes its tables and Fig. 2 under the paper's file names only when the settings are the paper's. `output_suffix: auto` in `config.yaml` adds a suffix when the base speed is not `median` or
-rules beyond the paper's four are defined (here `_rules-MyRule`). It does not detect other changes,
-such as `delay.H_d` or a paper rule's tiers: set `output_suffix` yourself for those runs (for example
-`"_Hd8"`), or they overwrite the paper's tables.
+## Configuration
+
+Every setting is in `config.yaml`; the defaults reproduce the paper.
+
+| Setting | Controls |
+|---|---|
+| `rules` | the slow-order rules (see above) |
+| `owner_rules` | which rule applies on each owner's track (cell 6g) |
+| `delay.H_d`, `delay.H_o` | restricted and operating hours per day, Eq. (6) |
+| `delay.F_floor` | the speed floor, mph |
+| `base_speed.convention` | `median` (the paper's), `maximum`, or `uniform` with `uniform_mph` |
+| `cost` | cost per train-hour, its dollar year, and the GDP deflator |
+| `window` | the years read; annual figures use only complete calendar years |
+| `paths.raw_dir` | where the raw data is |
+
+For your own settings, copy `config.local.example.yaml` to `config.local.yaml` (git-ignored); its
+values override `config.yaml`. The environment variable `RAILDELAY_RAW_DIR` overrides `raw_dir`.
+
+Notebook 04 writes the paper's file names only with the paper's settings: with `output_suffix: auto`,
+a non-median base speed or an extra rule adds a suffix. Other changes, such as `delay.H_d` or a paper
+rule's tiers, are not detected, so set `output_suffix` yourself (for example `"_Hd8"`) or the run
+overwrites the paper's tables. Cells 6f–6j reproduce specific paper analyses and need the four paper
+rules and the `median` base speed. Notebook cells are labelled by their first comment line (`# Cell 6g. ...`).
 
 ## Data
 
-All inputs are public U.S. federal data. Sources, exact files, versions, sizes, terms and which
-notebook reads each one are in [`data/README.md`](data/README.md).
+All inputs are public U.S. federal data. Sources, the versions the paper used, and terms are in
+[`data/README.md`](data/README.md).
 
 ## Data versions and reproducibility
 
 **Exact reproduction needs the paper's copies of the data.** `data/checksums_paper.csv` lists the
 SHA-256 and size of every raw file the paper used, and the files themselves are archived on Zenodo
-[link to be added]. With those copies, every paper number reproduces at its printed precision and
-`pytest tests/` passes (125 tests).
+([doi:10.5281/zenodo.24952958](https://doi.org/10.5281/zenodo.24952958)); unzip the archive into
+`data/raw/`. With those copies, every paper number reproduces at its printed precision and
+`pytest tests/` passes (128 tests).
 
 **Fresh downloads drift.** The FRA updates Form 71 (crossing inventory) and Form 54 (accident
 reports) continuously, and NOAA revises the latest nClimGrid months. `download_data.py` saves fresh
-files under their download date and records in `data/raw/MANIFEST.csv` whether each one matches the
-paper's copy. The notebooks run on fresh data, but the numbers move. Table I moves mainly because
-of Form 71. The test suite then fails on the moved values by design: it checks the paper's numbers.
+files under their download date and records in `data/raw/MANIFEST.csv`. The notebooks run on fresh data, but the values will change through continuous updates. Table I moves mainly because
+of Form 71. The test suite then fails on the moved values by design as it checks the paper's numbers.
 
 Fresh download of 2026-11-17 compared with the paper's data (NARN and FRA Appendix C reused, since
 they are manual downloads):
@@ -224,8 +177,6 @@ In that download, two T109 incidents of August 2026 had no temperature to match:
 
 ## Known limitations
 
-From the paper (§IV-B and §VI):
-
 - Traffic is measured only at grade crossings, and crossing traffic is self-reported by the crossing
   owner. The county mean underrepresents main-line traffic in counties with many low-traffic crossings.
 - Aggregating within counties reduces speed and traffic to one value per county. The cap-based rules
@@ -245,22 +196,12 @@ From the paper (§IV-B and §VI):
 - Temperatures are averaged across each county, so large western counties combine mountain and valley
   cells. This understates how often low-lying track reaches 100°F and likely reduces UP's totals
   relative to CSX's.
-- A choice, not an error: the §V-D corroboration test's base rate (30.6 incidents expected on days
-  ≥ 85°F) uses every county-day from January 2016 to July 2026, the same window as the incidents,
-  including the partial year 2026. The annual delay figures use complete years only; using complete
-  years for the base rate as well would give 30.45.
 
 ## License
 
-Code: MIT, "Copyright (c) 2026 The authors" (see `LICENSE`; the holder line is pending confirmation).
+Code: MIT (see `LICENSE`).
+The NCEI crosswalk and the tables in `data/derived/`: CC BY 4.0 (see `data/derived/LICENSE`).
 Raw data: U.S. federal public data under its sources' terms (see `data/README.md`).
-The NCEI crosswalk and the tables in `data/derived/`: CC BY 4.0 (pending confirmation).
-
-## AI assistance
-
-Parts of the code were generated with Anthropic's Claude, including the figure code and the data
-loading and validation steps; the remaining code was written by the first author or developed
-jointly with Claude. All of it was reviewed and verified by the first author.
 
 ## Contact
 
